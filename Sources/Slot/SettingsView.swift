@@ -110,7 +110,7 @@ struct SettingsView: View {
 
             Spacer()
 
-            Text("Slot 1.0")
+            Text("Slot 1.0.0")
                 .font(.system(size: 10))
                 .foregroundStyle(.tertiary)
                 .padding(.horizontal, 10)
