@@ -1,0 +1,349 @@
+import AppKit
+import SwiftUI
+
+final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelegate {
+    private static let onboardingKey = "Slot.onboarding.completed"
+    private static let permissionAlertSuppressedKey = "Slot.permissionAlertSuppressed"
+
+    let model: AppModel
+    let panelController: PanelController
+    let hotKey: HotKeyManager
+
+    private var statusItem: NSStatusItem?
+    private var permissionWarningItem: NSMenuItem?
+    private var settingsWindow: NSWindow?
+    private var onboardingWindow: NSWindow?
+    private var permissionTimer: Timer?
+    private var workspaceObserver: NSObjectProtocol?
+    private var permissionAlertShownThisSession = false
+
+    private var isDebugLaunch: Bool {
+        let arguments = CommandLine.arguments
+        return arguments.contains("--settings") || arguments.contains("--onboarding")
+    }
+
+    override init() {
+        let model = AppModel()
+        self.model = model
+        self.panelController = PanelController(model: model)
+        self.hotKey = HotKeyManager(model: model)
+        super.init()
+    }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        NSApp.setActivationPolicy(.accessory)
+
+        hotKey.onTrigger = { [weak self] in
+            self?.panelController.toggle()
+        }
+
+        setupMainMenu()
+        setupStatusItem()
+        setupWorkspaceObserver()
+
+        let frontmost = NSWorkspace.shared.frontmostApplication
+        if let frontmost, frontmost.bundleIdentifier != Bundle.main.bundleIdentifier {
+            model.lastExternalApp = frontmost
+        }
+
+        model.refreshPermissions()
+        hotKey.installIfNeeded()
+
+        let timer = Timer(timeInterval: 1.0, repeats: true) { [weak self] _ in
+            guard let self else { return }
+            self.model.refreshPermissions()
+            self.hotKey.installIfNeeded()
+            self.showPermissionAlertIfNeeded()
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        permissionTimer = timer
+
+        let arguments = CommandLine.arguments
+        if arguments.contains("--settings") {
+            showSettings()
+        } else if arguments.contains("--panel") {
+            panelController.show()
+        } else if arguments.contains("--onboarding") {
+            showOnboarding()
+        } else if !UserDefaults.standard.bool(forKey: Self.onboardingKey) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+                self?.showOnboarding()
+            }
+        } else {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
+                self?.showPermissionAlertIfNeeded()
+            }
+        }
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        permissionTimer?.invalidate()
+        permissionTimer = nil
+        if let workspaceObserver {
+            NSWorkspace.shared.notificationCenter.removeObserver(workspaceObserver)
+            self.workspaceObserver = nil
+        }
+        model.flushSave()
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        false
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if !flag {
+            showSettings()
+        }
+        return true
+    }
+
+    func applicationDidBecomeActive(_ notification: Notification) {
+        model.refreshPermissions()
+        hotKey.installIfNeeded()
+    }
+
+    // MARK: - Setup
+
+    private func setupMainMenu() {
+        let mainMenu = NSMenu()
+
+        let appMenuItem = NSMenuItem()
+        mainMenu.addItem(appMenuItem)
+        let appMenu = NSMenu(title: "Slot")
+        appMenu.addItem(withTitle: "设置…", action: #selector(showSettingsAction), keyEquivalent: ",").target = self
+        appMenu.addItem(.separator())
+        appMenu.addItem(withTitle: "隐藏 Slot", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        appMenu.addItem(.separator())
+        appMenu.addItem(withTitle: "退出 Slot", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        appMenuItem.submenu = appMenu
+
+        let editMenuItem = NSMenuItem()
+        mainMenu.addItem(editMenuItem)
+        let editMenu = NSMenu(title: "编辑")
+        editMenu.addItem(withTitle: "撤销", action: NSSelectorFromString("undo:"), keyEquivalent: "z")
+        let redoItem = editMenu.addItem(withTitle: "重做", action: NSSelectorFromString("redo:"), keyEquivalent: "z")
+        redoItem.keyEquivalentModifierMask = [.command, .shift]
+        editMenu.addItem(.separator())
+        editMenu.addItem(withTitle: "剪切", action: NSSelectorFromString("cut:"), keyEquivalent: "x")
+        editMenu.addItem(withTitle: "复制", action: NSSelectorFromString("copy:"), keyEquivalent: "c")
+        editMenu.addItem(withTitle: "粘贴", action: NSSelectorFromString("paste:"), keyEquivalent: "v")
+        editMenu.addItem(withTitle: "全选", action: NSSelectorFromString("selectAll:"), keyEquivalent: "a")
+        editMenuItem.submenu = editMenu
+
+        NSApp.mainMenu = mainMenu
+    }
+
+    private func setupStatusItem() {
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        if let button = item.button {
+            let image = NSImage(systemSymbolName: "square.grid.2x2.fill", accessibilityDescription: "Slot")
+            image?.isTemplate = true
+            button.image = image
+            button.toolTip = "Slot"
+        }
+        let menu = NSMenu()
+        menu.delegate = self
+
+        let openItem = NSMenuItem(title: "打开面板", action: #selector(togglePanelAction), keyEquivalent: "")
+        openItem.target = self
+        menu.addItem(openItem)
+
+        let permissionItem = NSMenuItem(title: "⚠︎ 辅助功能权限未开启…", action: #selector(openPermissionAction), keyEquivalent: "")
+        permissionItem.target = self
+        menu.addItem(permissionItem)
+        permissionWarningItem = permissionItem
+
+        let settingsItem = NSMenuItem(title: "设置…", action: #selector(showSettingsAction), keyEquivalent: ",")
+        settingsItem.target = self
+        menu.addItem(settingsItem)
+
+        let onboardingItem = NSMenuItem(title: "新手引导", action: #selector(showOnboardingAction), keyEquivalent: "")
+        onboardingItem.target = self
+        menu.addItem(onboardingItem)
+
+        menu.addItem(.separator())
+
+        let quitItem = NSMenuItem(title: "退出 Slot", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        quitItem.target = NSApp
+        menu.addItem(quitItem)
+
+        item.menu = menu
+        statusItem = item
+    }
+
+    private func setupWorkspaceObserver() {
+        workspaceObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] notification in
+            guard let self,
+                  let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else { return }
+            if app.bundleIdentifier != Bundle.main.bundleIdentifier {
+                self.model.lastExternalApp = app
+            }
+        }
+    }
+
+    // MARK: - Menu actions
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        guard let first = menu.items.first else { return }
+        first.title = "打开面板（\(model.settings.shortcut.displayString)）"
+        permissionWarningItem?.isHidden = model.accessibilityTrusted
+    }
+
+    @objc private func togglePanelAction() {
+        panelController.toggle()
+    }
+
+    @objc private func showSettingsAction() {
+        showSettings()
+    }
+
+    @objc private func showOnboardingAction() {
+        showOnboarding()
+    }
+
+    @objc private func openPermissionAction() {
+        model.requestAccessibilityPermission()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
+            self?.model.openAccessibilitySettings()
+        }
+    }
+
+    private func showPermissionAlertIfNeeded() {
+        guard !model.accessibilityTrusted else { return }
+        guard UserDefaults.standard.bool(forKey: Self.onboardingKey) else { return }
+        guard !UserDefaults.standard.bool(forKey: Self.permissionAlertSuppressedKey) else { return }
+        guard !permissionAlertShownThisSession else { return }
+        guard !isDebugLaunch else { return }
+
+        permissionAlertShownThisSession = true
+        model.refreshPermissions()
+        guard !model.accessibilityTrusted else { return }
+
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = "Slot 需要辅助功能权限"
+        alert.informativeText = "全局快捷键和自动粘贴需要辅助功能权限。如果应用刚更新或重新安装，请在「系统设置 → 隐私与安全性 → 辅助功能」中重新开启 Slot。未授权时仍可从菜单栏打开面板，选择后文字会复制到剪贴板。"
+        alert.addButton(withTitle: "打开系统设置")
+        alert.addButton(withTitle: "稍后")
+        alert.showsSuppressionButton = true
+        alert.suppressionButton?.title = "不再提示"
+
+        NSApp.activate(ignoringOtherApps: true)
+        let response = alert.runModal()
+        if alert.suppressionButton?.state == .on {
+            UserDefaults.standard.set(true, forKey: Self.permissionAlertSuppressedKey)
+        }
+        if response == .alertFirstButtonReturn {
+            openPermissionAction()
+        }
+    }
+
+    // MARK: - Windows
+
+    func showSettings() {
+        panelController.hide()
+
+        if let existing = settingsWindow {
+            NSApp.activate(ignoringOtherApps: true)
+            existing.makeKeyAndOrderFront(nil)
+            return
+        }
+
+        let initialTab = Self.argumentValue("tab").flatMap { SettingsTab(rawValue: $0) } ?? .appearance
+        let root = SettingsView(model: model, initialTab: initialTab)
+        let hosting = NSHostingView(rootView: root)
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 1040, height: 660),
+            styleMask: [.titled, .closable, .miniaturizable, .resizable],
+            backing: .buffered,
+            defer: false
+        )
+        window.title = "Slot 设置"
+        window.contentView = hosting
+        window.setContentSize(NSSize(width: 1040, height: 660))
+        window.minSize = NSSize(width: 940, height: 600)
+        window.isReleasedWhenClosed = false
+        window.delegate = self
+        window.center()
+        settingsWindow = window
+
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    func showOnboarding() {
+        panelController.hide()
+
+        if let existing = onboardingWindow {
+            NSApp.activate(ignoringOtherApps: true)
+            existing.makeKeyAndOrderFront(nil)
+            return
+        }
+
+        let initialPage = Self.argumentValue("page").flatMap { Int($0) } ?? 0
+        let root = OnboardingView(model: model, initialPage: initialPage) { [weak self] openSettings in
+            self?.finishOnboarding(openSettings: openSettings)
+        }
+        let hosting = NSHostingView(rootView: root)
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 780, height: 520),
+            styleMask: [.titled, .closable, .fullSizeContentView],
+            backing: .buffered,
+            defer: false
+        )
+        window.title = "欢迎使用 Slot"
+        window.titleVisibility = .hidden
+        window.titlebarAppearsTransparent = true
+        window.isMovableByWindowBackground = true
+        window.appearance = NSAppearance(named: .darkAqua)
+        window.contentView = hosting
+        window.setContentSize(NSSize(width: 780, height: 520))
+        window.isReleasedWhenClosed = false
+        window.delegate = self
+        window.center()
+        onboardingWindow = window
+
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    private func finishOnboarding(openSettings: Bool) {
+        UserDefaults.standard.set(true, forKey: Self.onboardingKey)
+        model.flushSave()
+
+        if let window = onboardingWindow {
+            onboardingWindow = nil
+            window.delegate = nil
+            window.close()
+        }
+
+        if openSettings {
+            showSettings()
+        }
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        guard let window = notification.object as? NSWindow else { return }
+        if window === settingsWindow {
+            settingsWindow = nil
+            model.isRecordingShortcut = false
+        }
+        if window === onboardingWindow {
+            onboardingWindow = nil
+            UserDefaults.standard.set(true, forKey: Self.onboardingKey)
+            model.flushSave()
+        }
+    }
+
+    private static func argumentValue(_ name: String) -> String? {
+        let prefix = "--\(name)="
+        for argument in CommandLine.arguments where argument.hasPrefix(prefix) {
+            return String(argument.dropFirst(prefix.count))
+        }
+        return nil
+    }
+}

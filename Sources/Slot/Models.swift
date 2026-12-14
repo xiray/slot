@@ -1,0 +1,432 @@
+import AppKit
+import CoreGraphics
+import SwiftUI
+
+// MARK: - Layout
+
+enum LayoutShape: String, Codable, CaseIterable, Identifiable {
+    case rectangle
+    case circle
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .rectangle: return "矩形"
+        case .circle: return "圆形"
+        }
+    }
+}
+
+struct RGBA: Codable, Equatable {
+    var r: Double
+    var g: Double
+    var b: Double
+    var a: Double
+
+    init(r: Double, g: Double, b: Double, a: Double = 1) {
+        self.r = r
+        self.g = g
+        self.b = b
+        self.a = a
+    }
+
+    init(hex: UInt32, alpha: Double = 1) {
+        self.r = Double((hex >> 16) & 0xFF) / 255.0
+        self.g = Double((hex >> 8) & 0xFF) / 255.0
+        self.b = Double(hex & 0xFF) / 255.0
+        self.a = alpha
+    }
+
+    var color: Color {
+        Color(.sRGB, red: r, green: g, blue: b, opacity: a)
+    }
+
+    var nsColor: NSColor {
+        NSColor(srgbRed: r, green: g, blue: b, alpha: a)
+    }
+
+    static func from(_ color: Color) -> RGBA {
+        let converted = NSColor(color).usingColorSpace(.sRGB) ?? NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 1)
+        return RGBA(
+            r: Double(converted.redComponent),
+            g: Double(converted.greenComponent),
+            b: Double(converted.blueComponent),
+            a: Double(converted.alphaComponent)
+        )
+    }
+}
+
+struct SlotContent: Codable, Equatable {
+    var icon: String
+    var text: String
+
+    init(icon: String = "circle.fill", text: String = "") {
+        self.icon = icon
+        self.text = text
+    }
+
+    var trimmedIcon: String {
+        icon.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    var trimmedText: String {
+        text.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    var iconIsEmoji: Bool {
+        let value = trimmedIcon
+        guard !value.isEmpty else { return false }
+        return value.unicodeScalars.contains { $0.properties.isEmojiPresentation || $0.value > 0x1F000 }
+    }
+}
+
+// MARK: - Shortcut
+
+struct Shortcut: Codable, Equatable {
+    /// `nil` means the shortcut consists of modifier keys only (the default ⌃⇧).
+    var keyCode: UInt16?
+    /// Raw value of `CGEventFlags`, already masked to ⌃⌥⇧⌘.
+    var modifiers: UInt64
+    var keyLabel: String?
+
+    static let modifierMask: CGEventFlags = [.maskControl, .maskShift, .maskAlternate, .maskCommand]
+    static let defaultShortcut = Shortcut(
+        keyCode: nil,
+        modifiers: CGEventFlags.maskControl.rawValue | CGEventFlags.maskShift.rawValue,
+        keyLabel: nil
+    )
+
+    init(keyCode: UInt16?, modifiers: UInt64, keyLabel: String?) {
+        self.keyCode = keyCode
+        self.modifiers = modifiers
+        self.keyLabel = keyLabel
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        keyCode = try container.decodeIfPresent(UInt16.self, forKey: .keyCode)
+        modifiers = try container.decodeIfPresent(UInt64.self, forKey: .modifiers) ?? Shortcut.defaultShortcut.modifiers
+        keyLabel = try container.decodeIfPresent(String.self, forKey: .keyLabel)
+    }
+
+    var flagValue: CGEventFlags {
+        CGEventFlags(rawValue: modifiers)
+    }
+
+    var modifierSymbols: [String] {
+        var result: [String] = []
+        if flagValue.contains(.maskControl) { result.append("⌃") }
+        if flagValue.contains(.maskAlternate) { result.append("⌥") }
+        if flagValue.contains(.maskShift) { result.append("⇧") }
+        if flagValue.contains(.maskCommand) { result.append("⌘") }
+        return result
+    }
+
+    var parts: [String] {
+        var result = modifierSymbols
+        if let keyLabel, !keyLabel.isEmpty {
+            result.append(keyLabel)
+        }
+        return result
+    }
+
+    var displayString: String {
+        parts.joined()
+    }
+
+    func matchesModifiers(_ flags: CGEventFlags) -> Bool {
+        flags.intersection(Shortcut.modifierMask).rawValue == modifiers
+    }
+
+    func matchesModifiers(_ flags: NSEvent.ModifierFlags) -> Bool {
+        Shortcut.cgFlags(from: flags).rawValue == modifiers
+    }
+
+    static func cgFlags(from flags: NSEvent.ModifierFlags) -> CGEventFlags {
+        var result: CGEventFlags = []
+        if flags.contains(.control) { result.insert(.maskControl) }
+        if flags.contains(.option) { result.insert(.maskAlternate) }
+        if flags.contains(.shift) { result.insert(.maskShift) }
+        if flags.contains(.command) { result.insert(.maskCommand) }
+        return result
+    }
+}
+
+// MARK: - Presets & Settings
+
+struct AppPreset: Codable, Identifiable, Equatable {
+    var id: UUID
+    /// `nil` for the global preset.
+    var bundleID: String?
+    var name: String
+    var slots: [SlotContent]
+
+    init(id: UUID = UUID(), bundleID: String? = nil, name: String, slots: [SlotContent]) {
+        self.id = id
+        self.bundleID = bundleID
+        self.name = name
+        self.slots = slots
+    }
+
+    var isGlobal: Bool { bundleID == nil }
+}
+
+struct AppSettings: Codable {
+    var shape: LayoutShape
+    /// 1...4
+    var rectSize: Int
+    /// 0...9 outer preset slots; the center close button is always present.
+    var circleCount: Int
+    var slotColor: RGBA
+    var highlightColor: RGBA
+    var textColor: RGBA
+    /// Visual scale of the floating panel (1.0 is the default size).
+    var panelScale: Double
+    var shortcut: Shortcut
+    var presets: [AppPreset]
+
+    enum CodingKeys: String, CodingKey {
+        case shape, rectSize, circleCount, slotColor, highlightColor, textColor, panelScale, shortcut, presets
+    }
+
+    init() {
+        self.shape = .circle
+        self.rectSize = 3
+        self.circleCount = 8
+        self.slotColor = AppSettings.defaultSlotColor
+        self.highlightColor = AppSettings.defaultHighlightColor
+        self.textColor = AppSettings.defaultTextColor
+        self.panelScale = 1.0
+        self.shortcut = .defaultShortcut
+        self.presets = [AppSettings.defaultGlobalPreset()]
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let shape = try container.decodeIfPresent(LayoutShape.self, forKey: .shape) ?? .circle
+        self.shape = shape
+        self.rectSize = min(max(try container.decodeIfPresent(Int.self, forKey: .rectSize) ?? 3, 1), 4)
+        self.circleCount = min(max(try container.decodeIfPresent(Int.self, forKey: .circleCount) ?? 8, 0), 9)
+        self.slotColor = try container.decodeIfPresent(RGBA.self, forKey: .slotColor) ?? AppSettings.defaultSlotColor
+        self.highlightColor = try container.decodeIfPresent(RGBA.self, forKey: .highlightColor) ?? AppSettings.defaultHighlightColor
+        self.textColor = try container.decodeIfPresent(RGBA.self, forKey: .textColor) ?? AppSettings.defaultTextColor
+        self.panelScale = min(max(try container.decodeIfPresent(Double.self, forKey: .panelScale) ?? 1.0, 0.6), 1.5)
+        self.shortcut = try container.decodeIfPresent(Shortcut.self, forKey: .shortcut) ?? .defaultShortcut
+        self.presets = try container.decodeIfPresent([AppPreset].self, forKey: .presets) ?? [AppSettings.defaultGlobalPreset()]
+    }
+
+    static let defaultSlotColor = RGBA(hex: 0xF4F4F6, alpha: 0.96)
+    static let defaultHighlightColor = RGBA(hex: 0x4C7DFF, alpha: 1.0)
+    static let defaultTextColor = RGBA(hex: 0x161618, alpha: 1.0)
+
+    static let defaultPhrases: [(String, String)] = [
+        ("hand.thumbsup.fill", "好的"),
+        ("checkmark.circle.fill", "收到"),
+        ("heart.fill", "谢谢"),
+        ("clock.fill", "稍等"),
+        ("bubble.left.fill", "在吗"),
+        ("hand.raised.fill", "不好意思"),
+        ("bolt.fill", "马上处理"),
+        ("moon.stars.fill", "晚安"),
+        ("face.smiling.fill", "哈哈哈"),
+        ("star.fill", "辛苦了"),
+        ("paperplane.fill", "发你了"),
+        ("calendar", "稍后联系"),
+        ("exclamationmark.bubble.fill", "怎么回事？"),
+        ("questionmark.circle.fill", "方便吗？"),
+        ("envelope.fill", "已发送"),
+        ("flag.fill", "我到了")
+    ]
+
+    static func defaultGlobalPreset() -> AppPreset {
+        var slots = defaultPhrases.map { SlotContent(icon: $0.0, text: $0.1) }
+        while slots.count < LayoutEngine.maxSlotCount {
+            slots.append(SlotContent(icon: "square.dashed", text: ""))
+        }
+        return AppPreset(bundleID: nil, name: "全局预设", slots: slots)
+    }
+}
+
+// MARK: - Layout geometry
+
+struct LayoutGeometry {
+    let shape: LayoutShape
+    let rectSize: Int
+    let circleCount: Int
+    let cellSize: CGFloat
+    let areaSize: CGSize
+    /// Positions of the editable preset slots.
+    let centers: [CGPoint]
+    let numberKeys: [String?]
+
+    var slotCount: Int { centers.count }
+
+    func defaultSelectedIndex() -> Int {
+        switch shape {
+        case .circle:
+            return 0
+        case .rectangle:
+            if rectSize % 2 == 1 {
+                return rectSize * rectSize / 2
+            }
+            let row = max(0, rectSize / 2 - 1)
+            let col = max(0, rectSize / 2 - 1)
+            return row * rectSize + col
+        }
+    }
+}
+
+enum LayoutEngine {
+    static let maxSlotCount = 16
+    static let panelCellSize: CGFloat = 56
+    static let panelGap: CGFloat = 9
+
+    static let panelScaleRange: ClosedRange<Double> = 0.6...1.5
+
+    static func geometry(for settings: AppSettings, cellSize: CGFloat? = nil, gap: CGFloat? = nil) -> LayoutGeometry {
+        let scale = CGFloat(min(max(settings.panelScale, panelScaleRange.lowerBound), panelScaleRange.upperBound))
+        let resolvedCell = cellSize ?? panelCellSize * scale
+        let resolvedGap = gap ?? panelGap * scale
+        return geometry(
+            shape: settings.shape,
+            rectSize: settings.rectSize,
+            circleCount: settings.circleCount,
+            cellSize: resolvedCell,
+            gap: resolvedGap
+        )
+    }
+
+    static func geometry(shape: LayoutShape, rectSize: Int, circleCount: Int, cellSize: CGFloat, gap: CGFloat) -> LayoutGeometry {
+        let n = min(max(rectSize, 1), 4)
+        let outer = min(max(circleCount, 0), 9)
+
+        switch shape {
+        case .rectangle:
+            let total = n * n
+            let side = CGFloat(n) * cellSize + CGFloat(n - 1) * gap
+            var centers: [CGPoint] = []
+            centers.reserveCapacity(total)
+            for row in 0..<n {
+                for col in 0..<n {
+                    centers.append(
+                        CGPoint(
+                            x: CGFloat(col) * (cellSize + gap) + cellSize / 2,
+                            y: CGFloat(row) * (cellSize + gap) + cellSize / 2
+                        )
+                    )
+                }
+            }
+            return LayoutGeometry(
+                shape: shape,
+                rectSize: n,
+                circleCount: outer,
+                cellSize: cellSize,
+                areaSize: CGSize(width: side, height: side),
+                centers: centers,
+                numberKeys: rectangleNumberKeys(size: n)
+            )
+
+        case .circle:
+            let total = outer + 1
+            let area: CGFloat
+            let radius: CGFloat
+            if outer == 0 {
+                area = cellSize
+                radius = 0
+            } else {
+                let required: CGFloat
+                if outer == 1 {
+                    required = cellSize + gap
+                } else {
+                    required = max(cellSize + gap, (cellSize + gap) / (2 * sin(CGFloat.pi / CGFloat(outer))))
+                }
+                radius = required
+                area = radius * 2 + cellSize
+            }
+            let centerPoint = CGPoint(x: area / 2, y: area / 2)
+            var centers: [CGPoint] = [centerPoint]
+            centers.reserveCapacity(total)
+            if outer > 0 {
+                for i in 0..<outer {
+                    let angle = (-90.0 + Double(i) * 360.0 / Double(outer)) * Double.pi / 180.0
+                    centers.append(
+                        CGPoint(
+                            x: centerPoint.x + radius * CGFloat(cos(angle)),
+                            y: centerPoint.y + radius * CGFloat(sin(angle))
+                        )
+                    )
+                }
+            }
+            return LayoutGeometry(
+                shape: shape,
+                rectSize: n,
+                circleCount: outer,
+                cellSize: cellSize,
+                areaSize: CGSize(width: area, height: area),
+                centers: centers,
+                numberKeys: circleNumberKeys(outer: outer)
+            )
+        }
+    }
+
+    private static func rectangleNumberKeys(size: Int) -> [String?] {
+        let total = size * size
+        guard total <= 10 else {
+            return Array(repeating: nil, count: total)
+        }
+        if size == 3 {
+            // Matches a numeric keypad:
+            // 7 8 9
+            // 4 5 6
+            // 1 2 3
+            return ["7", "8", "9", "4", "5", "6", "1", "2", "3"]
+        }
+        return (1...total).map { String($0) }
+    }
+
+    private static func circleNumberKeys(outer: Int) -> [String?] {
+        let total = outer + 1
+        var keys = Array<String?>(repeating: nil, count: total)
+        keys[0] = "5"
+        guard outer > 0 else { return keys }
+        if outer <= 8 {
+            let directionKeys = ["8", "9", "6", "3", "2", "1", "4", "7"]
+            let directionAngles: [Double] = [-90, -45, 0, 45, 90, 135, 180, 225]
+            var used = Set<Int>()
+            for i in 0..<outer {
+                let angle = -90.0 + Double(i) * 360.0 / Double(outer)
+                var bestIndex = -1
+                var bestDifference = Double.greatestFiniteMagnitude
+                for j in 0..<8 where !used.contains(j) {
+                    var difference = abs(angle - directionAngles[j]).truncatingRemainder(dividingBy: 360)
+                    if difference > 180 { difference = 360 - difference }
+                    if difference < bestDifference {
+                        bestDifference = difference
+                        bestIndex = j
+                    }
+                }
+                guard bestIndex >= 0 else { continue }
+                used.insert(bestIndex)
+                keys[i + 1] = directionKeys[bestIndex]
+            }
+        } else if outer == 9 {
+            let order = ["8", "9", "6", "3", "2", "1", "4", "7", "0"]
+            for i in 0..<9 {
+                keys[i + 1] = order[i]
+            }
+        }
+        return keys
+    }
+}
+
+// MARK: - Panel metrics
+
+enum PanelMetrics {
+    static let shadowPadding: CGFloat = 22
+
+    static func windowSize(for geometry: LayoutGeometry) -> CGSize {
+        let padding = max(shadowPadding, geometry.cellSize * 0.40)
+        return CGSize(width: geometry.areaSize.width + padding * 2, height: geometry.areaSize.height + padding * 2)
+    }
+}

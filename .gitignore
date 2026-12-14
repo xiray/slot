@@ -1,0 +1,15 @@
+# Build output
+.build/
+build/
+DerivedData/
+*.xcodeproj/xcuserdata/
+
+# macOS
+.DS_Store
+
+# Local logs and temp files
+*.log
+tmp/
+
+# Local signing keychain
+.signing/

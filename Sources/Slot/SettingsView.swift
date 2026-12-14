@@ -1,0 +1,1398 @@
+import AppKit
+import SwiftUI
+
+enum SettingsTab: String, CaseIterable, Identifiable {
+    case appearance
+    case presets
+    case shortcut
+    case permission
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .appearance: return "外观与布局"
+        case .presets: return "预设与格子"
+        case .shortcut: return "快捷键"
+        case .permission: return "权限与使用"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .appearance: return "paintpalette.fill"
+        case .presets: return "square.grid.2x2.fill"
+        case .shortcut: return "keyboard"
+        case .permission: return "hand.raised.fill"
+        }
+    }
+}
+
+struct SettingsView: View {
+    @ObservedObject var model: AppModel
+    @State private var tab: SettingsTab
+    @State private var selectedPresetID: UUID?
+    @State private var selectedSlot: Int = 0
+
+    init(model: AppModel, initialTab: SettingsTab = .appearance) {
+        self.model = model
+        _tab = State(initialValue: initialTab)
+    }
+
+    var body: some View {
+        HStack(spacing: 0) {
+            sidebar
+            Divider()
+            content
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Color(nsColor: .windowBackgroundColor))
+        }
+        .frame(minWidth: 940, minHeight: 600)
+        .onAppear {
+            if selectedPresetID == nil {
+                selectedPresetID = model.globalPresetID
+            }
+        }
+    }
+
+    private var sidebar: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 10) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .fill(
+                            LinearGradient(
+                                colors: [Color(red: 0.36, green: 0.46, blue: 1.0), Color(red: 0.58, green: 0.36, blue: 0.96)],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
+                    Image(systemName: "square.grid.2x2.fill")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(.white)
+                }
+                .frame(width: 32, height: 32)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("Slot")
+                        .font(.system(size: 15, weight: .bold, design: .rounded))
+                    Text("快速填入预设文字")
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .padding(.horizontal, 10)
+            .padding(.top, 8)
+            .padding(.bottom, 14)
+
+            ForEach(SettingsTab.allCases) { item in
+                Button {
+                    tab = item
+                } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: item.symbol)
+                            .font(.system(size: 13, weight: .medium))
+                            .frame(width: 20)
+                        Text(item.title)
+                            .font(.system(size: 13, weight: tab == item ? .semibold : .regular))
+                        Spacer()
+                    }
+                    .foregroundStyle(tab == item ? Color.accentColor : Color.primary.opacity(0.82))
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 8)
+                    .background(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(tab == item ? Color.accentColor.opacity(0.14) : Color.clear)
+                    )
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+
+            Spacer()
+
+            Text("Slot 1.0")
+                .font(.system(size: 10))
+                .foregroundStyle(.tertiary)
+                .padding(.horizontal, 10)
+                .padding(.bottom, 6)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 12)
+        .frame(width: 196)
+        .background(Color(nsColor: .controlBackgroundColor).opacity(0.45))
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        switch tab {
+        case .appearance:
+            AppearanceSettingsView(model: model)
+        case .presets:
+            PresetsSettingsView(
+                model: model,
+                selectedPresetID: $selectedPresetID,
+                selectedSlot: $selectedSlot
+            )
+        case .shortcut:
+            ShortcutSettingsView(model: model)
+        case .permission:
+            PermissionSettingsView(model: model)
+        }
+    }
+}
+
+// MARK: - Appearance
+
+struct AppearanceSettingsView: View {
+    @ObservedObject var model: AppModel
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 26) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("布局")
+                        .font(.system(size: 19, weight: .bold))
+                    Text("面板背景始终透明。矩形为 1×1 至 4×4 网格；圆形布局中心为可填写格子，周围有 0 至 9 个环绕圆点。")
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                }
+
+                HStack(spacing: 12) {
+                    ForEach(LayoutShape.allCases) { shape in
+                        shapeChoice(shape)
+                    }
+                }
+
+                if model.settings.shape == .rectangle {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("网格大小")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                        HStack(spacing: 8) {
+                            ForEach(1...4, id: \.self) { size in
+                                choiceChip(
+                                    title: "\(size)×\(size)",
+                                    subtitle: size * size <= 10 ? "数字键" : "方向键",
+                                    selected: model.settings.rectSize == size
+                                ) {
+                                    model.settings.rectSize = size
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("环绕圆点数量（中心格子固定包含）")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                        HStack(spacing: 6) {
+                            ForEach(0...9, id: \.self) { count in
+                                Button {
+                                    model.settings.circleCount = count
+                                } label: {
+                                    Text("\(count)")
+                                        .font(.system(size: 12, weight: .semibold, design: .rounded))
+                                        .frame(width: 28, height: 28)
+                                        .foregroundStyle(model.settings.circleCount == count ? Color.white : Color.primary.opacity(0.8))
+                                        .background(
+                                            Circle()
+                                                .fill(model.settings.circleCount == count ? Color.accentColor : Color.primary.opacity(0.06))
+                                        )
+                                        .overlay(
+                                            Circle()
+                                                .stroke(Color.primary.opacity(0.10), lineWidth: 1)
+                                        )
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        Text("共 \(model.settings.circleCount + 1) 个可填写的格子（含中心）")
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
+                sizeSection
+                layoutPreviewSection
+                colorSection
+            }
+            .padding(28)
+            .frame(maxWidth: 760, alignment: .leading)
+        }
+    }
+
+    private func shapeChoice(_ shape: LayoutShape) -> some View {
+        let selected = model.settings.shape == shape
+        return Button {
+            model.settings.shape = shape
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: shape == .rectangle ? "square.grid.3x3.fill" : "circle.hexagongrid.fill")
+                    .font(.system(size: 20, weight: .medium))
+                    .foregroundStyle(selected ? Color.accentColor : Color.primary.opacity(0.7))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(shape == .rectangle ? "矩形布局" : "圆形布局")
+                        .font(.system(size: 13, weight: .semibold))
+                    Text(shape == .rectangle ? "1×1 至 4×4 网格" : "中心格子 + 0–9 个环绕圆点")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+            .frame(maxWidth: .infinity)
+            .background(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(selected ? Color.accentColor.opacity(0.10) : Color.primary.opacity(0.035))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .stroke(selected ? Color.accentColor.opacity(0.75) : Color.primary.opacity(0.10), lineWidth: selected ? 1.5 : 1)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func choiceChip(title: String, subtitle: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 2) {
+                Text(title)
+                    .font(.system(size: 13, weight: .semibold, design: .rounded))
+                Text(subtitle)
+                    .font(.system(size: 9))
+                    .foregroundStyle(.secondary)
+            }
+            .foregroundStyle(selected ? Color.accentColor : Color.primary)
+            .frame(width: 72, height: 48)
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(selected ? Color.accentColor.opacity(0.12) : Color.primary.opacity(0.035))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .stroke(selected ? Color.accentColor.opacity(0.75) : Color.primary.opacity(0.10), lineWidth: selected ? 1.5 : 1)
+            )
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var sizeSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("面板大小")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Text("\(Int((model.settings.panelScale * 100).rounded()))%")
+                    .font(.system(size: 12, weight: .semibold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(.primary)
+            }
+            Slider(
+                value: model.binding(\.panelScale),
+                in: LayoutEngine.panelScaleRange,
+                step: 0.05
+            )
+            HStack {
+                Text("小")
+                    .font(.system(size: 10))
+                    .foregroundStyle(.tertiary)
+                Spacer()
+                Button("恢复默认（100%）") {
+                    model.settings.panelScale = 1.0
+                }
+                .buttonStyle(.link)
+                .font(.system(size: 11))
+                Spacer()
+                Text("大")
+                    .font(.system(size: 10))
+                    .foregroundStyle(.tertiary)
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 11)
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(Color(nsColor: .controlBackgroundColor).opacity(0.55))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .stroke(Color.primary.opacity(0.07), lineWidth: 1)
+        )
+    }
+
+    private var layoutPreviewSection: some View {
+        let geometry = LayoutEngine.geometry(for: model.settings)
+        return HStack(alignment: .center, spacing: 26) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .fill(Color.primary.opacity(0.04))
+                SettingsLayoutPreview(
+                    settings: model.settings,
+                    preset: model.globalPreset,
+                    selectedSlot: .constant(-1),
+                    interactive: false
+                )
+                .padding(12)
+            }
+            .frame(width: 260, height: 260)
+
+            VStack(alignment: .leading, spacing: 10) {
+                Text("当前预览")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                Text("\(model.settings.shape.title) · \(geometry.slotCount) 个格子")
+                    .font(.system(size: 17, weight: .bold))
+                infoRow("数字键", geometry.numberKeys.contains(where: { $0 != nil }) ? "可用（3×3 对应小键盘）" : "格子超过 10 个，使用方向键选择")
+                infoRow("方向键", "按空间方向移动高亮")
+                infoRow("中心位置", geometry.shape == .circle ? "中心格子始终存在" : (model.settings.rectSize % 2 == 1 ? "中间格子即中心" : "偶数网格以几何中心对齐"))
+                infoRow("面板背景", "完全透明，直接浮在当前桌面之上")
+                Text("可以使用右侧「预设与格子」为每个应用单独设置图标和文字。")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 4)
+            }
+            Spacer(minLength: 0)
+        }
+    }
+
+    private func infoRow(_ title: String, _ value: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(title)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(.secondary)
+                .frame(width: 56, alignment: .leading)
+            Text(value)
+                .font(.system(size: 11))
+                .foregroundStyle(.primary.opacity(0.85))
+        }
+    }
+
+    private var colorSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("配色")
+                    .font(.system(size: 16, weight: .bold))
+                Spacer()
+                Button("恢复默认配色") {
+                    model.resetColors()
+                }
+                .buttonStyle(.link)
+                .font(.system(size: 11))
+            }
+            VStack(spacing: 0) {
+                colorRow("格子背景", \AppSettings.slotColor)
+                Divider()
+                colorRow("图标颜色", \AppSettings.textColor)
+                Divider()
+                colorRow("高亮 / 选中", \AppSettings.highlightColor)
+            }
+            .background(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(Color(nsColor: .controlBackgroundColor).opacity(0.55))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .stroke(Color.primary.opacity(0.07), lineWidth: 1)
+            )
+        }
+    }
+
+    private func colorRow(_ title: String, _ keyPath: WritableKeyPath<AppSettings, RGBA>) -> some View {
+        HStack {
+            Text(title)
+                .font(.system(size: 12))
+            Spacer()
+            ColorPicker(
+                "",
+                selection: Binding(
+                    get: { model.settings[keyPath: keyPath].color },
+                    set: { model.settings[keyPath: keyPath] = RGBA.from($0) }
+                ),
+                supportsOpacity: true
+            )
+            .labelsHidden()
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 9)
+    }
+}
+
+// MARK: - Layout preview
+
+struct SettingsLayoutPreview: View {
+    let settings: AppSettings
+    let preset: AppPreset
+    @Binding var selectedSlot: Int
+    var interactive: Bool = true
+    var cellSize: CGFloat = 44
+    var gap: CGFloat = 8
+
+    var body: some View {
+        let geometry = LayoutEngine.geometry(for: settings, cellSize: cellSize, gap: gap)
+        let highlight = settings.highlightColor.color
+
+        ZStack {
+            ForEach(geometry.centers.indices, id: \.self) { index in
+                let content = index < preset.slots.count ? preset.slots[index] : SlotContent()
+                let selected = interactive && selectedSlot == index
+
+                ZStack {
+                    Circle()
+                        .fill(settings.slotColor.color)
+                    Circle()
+                        .stroke(
+                            selected ? highlight : Color.white.opacity(0.55),
+                            lineWidth: selected ? 2.5 : 1
+                        )
+                    if selected {
+                        Circle()
+                            .fill(highlight.opacity(0.10))
+                    }
+                    SlotIconView(
+                        icon: content.icon,
+                        size: 16,
+                        color: settings.textColor.color
+                    )
+                }
+                .frame(width: cellSize, height: cellSize)
+                .scaleEffect(selected ? 1.06 : 1.0)
+                .shadow(
+                    color: selected ? highlight.opacity(0.50) : Color.black.opacity(0.24),
+                    radius: selected ? 8 : 4,
+                    x: 0,
+                    y: 2
+                )
+                .contentShape(Circle())
+                .onTapGesture {
+                    if interactive {
+                        selectedSlot = index
+                    }
+                }
+                .position(geometry.centers[index])
+            }
+
+        }
+        .frame(width: geometry.areaSize.width, height: geometry.areaSize.height)
+        .padding(18)
+        .background(
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .fill(
+                    LinearGradient(
+                        colors: [
+                            Color(red: 0.95, green: 0.78, blue: 0.63),
+                            Color(red: 0.61, green: 0.70, blue: 0.76),
+                            Color(red: 0.30, green: 0.46, blue: 0.58)
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 22, style: .continuous)
+                        .stroke(Color.white.opacity(0.18), lineWidth: 1)
+                )
+        )
+        .compositingGroup()
+        .shadow(color: .black.opacity(0.22), radius: 10, y: 4)
+    }
+}
+
+// MARK: - Presets
+
+struct PresetsSettingsView: View {
+    @ObservedObject var model: AppModel
+    @Binding var selectedPresetID: UUID?
+    @Binding var selectedSlot: Int
+    @State private var showPicker = false
+
+    var body: some View {
+        HStack(spacing: 0) {
+            presetList
+            Divider()
+            editor
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .onAppear {
+            if selectedPresetID == nil {
+                selectedPresetID = model.globalPresetID
+            }
+        }
+        .onChange(of: model.settings.presets.count) { _ in
+            if let id = selectedPresetID, model.presetIndex(id: id) == nil {
+                selectedPresetID = model.globalPresetID
+                selectedSlot = 0
+            }
+        }
+        .sheet(isPresented: $showPicker) {
+            AppPickerView(
+                existingBundleIDs: Set(model.settings.presets.compactMap { $0.bundleID })
+            ) { entry in
+                addPreset(entry)
+            }
+        }
+    }
+
+    private var presetList: some View {
+        VStack(spacing: 0) {
+            ScrollView {
+                LazyVStack(spacing: 4) {
+                    ForEach(model.settings.presets) { preset in
+                        presetRow(preset)
+                    }
+                }
+                .padding(8)
+            }
+            Divider()
+            Button {
+                showPicker = true
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "plus")
+                        .font(.system(size: 11, weight: .semibold))
+                    Text("添加应用预设…")
+                        .font(.system(size: 12, weight: .medium))
+                    Spacer()
+                }
+                .foregroundStyle(Color.accentColor)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 11)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+        .frame(width: 200)
+        .background(Color(nsColor: .controlBackgroundColor).opacity(0.35))
+    }
+
+    private func presetRow(_ preset: AppPreset) -> some View {
+        let selected = selectedPresetID == preset.id
+        return Button {
+            selectedPresetID = preset.id
+            selectedSlot = 0
+        } label: {
+            HStack(spacing: 9) {
+                PresetIconView(bundleID: preset.bundleID, size: 22)
+                    .frame(width: 28, height: 28)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(preset.name)
+                        .font(.system(size: 12, weight: selected ? .semibold : .regular))
+                        .lineLimit(1)
+                    Text(preset.isGlobal ? "未匹配应用时使用" : (preset.bundleID ?? ""))
+                        .font(.system(size: 9))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 6)
+            .foregroundStyle(selected ? Color.accentColor : Color.primary)
+            .background(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(selected ? Color.accentColor.opacity(0.13) : Color.clear)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        }
+        .buttonStyle(.plain)
+    }
+
+    @ViewBuilder
+    private var editor: some View {
+        if let id = selectedPresetID, let binding = model.presetBinding(id: id) {
+            PresetEditorView(
+                model: model,
+                preset: binding,
+                selectedSlot: $selectedSlot,
+                onDelete: {
+                    model.deletePreset(id: id)
+                    selectedPresetID = model.globalPresetID
+                    selectedSlot = 0
+                }
+            )
+            .id(id)
+        } else {
+            VStack(spacing: 8) {
+                Image(systemName: "square.grid.2x2")
+                    .font(.system(size: 26))
+                    .foregroundStyle(.tertiary)
+                Text("选择一个预设")
+                    .font(.system(size: 13))
+                    .foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    private func addPreset(_ entry: AppEntry) {
+        if let existing = model.settings.presets.first(where: { $0.bundleID?.caseInsensitiveCompare(entry.bundleID) == .orderedSame }) {
+            selectedPresetID = existing.id
+            selectedSlot = 0
+            return
+        }
+        model.addAppPreset(bundleID: entry.bundleID, name: entry.name)
+        if let created = model.settings.presets.first(where: { $0.bundleID?.caseInsensitiveCompare(entry.bundleID) == .orderedSame }) {
+            selectedPresetID = created.id
+            selectedSlot = 0
+        }
+    }
+}
+
+struct PresetIconView: View {
+    let bundleID: String?
+    let size: CGFloat
+
+    var body: some View {
+        if bundleID == nil {
+            Image(systemName: "globe")
+                .font(.system(size: size * 0.85, weight: .medium))
+                .foregroundStyle(Color.accentColor)
+        } else if let image = appIconImage(forBundleID: bundleID) {
+            Image(nsImage: image)
+                .resizable()
+                .interpolation(.high)
+                .frame(width: size, height: size)
+        } else {
+            Image(systemName: "app.fill")
+                .font(.system(size: size * 0.8))
+                .foregroundStyle(.secondary)
+        }
+    }
+}
+
+struct PresetEditorView: View {
+    @ObservedObject var model: AppModel
+    @Binding var preset: AppPreset
+    @Binding var selectedSlot: Int
+    let onDelete: () -> Void
+
+    @State private var showDeleteConfirm = false
+
+    private static let symbolSuggestions: [String] = [
+        "hand.thumbsup.fill", "checkmark.circle.fill", "heart.fill", "clock.fill",
+        "bubble.left.fill", "hand.raised.fill", "bolt.fill", "moon.stars.fill",
+        "face.smiling.fill", "star.fill", "paperplane.fill", "calendar",
+        "exclamationmark.bubble.fill", "questionmark.circle.fill", "envelope.fill", "flag.fill",
+        "phone.fill", "video.fill", "camera.fill", "link",
+        "doc.on.doc", "arrow.right.circle.fill", "sparkles", "cart.fill"
+    ]
+
+    private static let emojiSuggestions: [String] = [
+        "👍", "✅", "❤️", "🙏", "⏰", "💬", "👌", "🚀",
+        "🌙", "😂", "🎉", "🔥", "📎", "📌", "☕️", "🙇",
+        "👋", "💡", "❓", "❗️", "💰", "📅", "📍", "✨"
+    ]
+
+    private var geometry: LayoutGeometry {
+        LayoutEngine.geometry(for: model.settings)
+    }
+
+    private var slotCount: Int {
+        geometry.slotCount
+    }
+
+    private var safeSlot: Int {
+        min(max(selectedSlot, 0), max(slotCount - 1, 0))
+    }
+
+    private func readSlot() -> SlotContent {
+        let index = safeSlot
+        return index < preset.slots.count ? preset.slots[index] : SlotContent()
+    }
+
+    private func writeSlot(_ content: SlotContent) {
+        let index = safeSlot
+        var updated = preset
+        while updated.slots.count <= index {
+            updated.slots.append(SlotContent(icon: "square.dashed", text: ""))
+        }
+        updated.slots[index] = content
+        preset = updated
+    }
+
+    private var iconBinding: Binding<String> {
+        Binding(
+            get: { readSlot().icon },
+            set: { newValue in
+                var slot = readSlot()
+                slot.icon = newValue
+                writeSlot(slot)
+            }
+        )
+    }
+
+    private var textBinding: Binding<String> {
+        Binding(
+            get: { readSlot().text },
+            set: { newValue in
+                var slot = readSlot()
+                slot.text = newValue
+                writeSlot(slot)
+            }
+        )
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                header
+                HStack(alignment: .top, spacing: 22) {
+                    VStack(spacing: 10) {
+                        SettingsLayoutPreview(
+                            settings: model.settings,
+                            preset: preset,
+                            selectedSlot: $selectedSlot,
+                            interactive: true,
+                            cellSize: 38,
+                            gap: 7
+                        )
+                        Text("点击圆点编辑图标与文字")
+                            .font(.system(size: 10))
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(14)
+                    .background(
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .fill(Color(nsColor: .controlBackgroundColor).opacity(0.5))
+                    )
+
+                    slotEditor
+                }
+            }
+            .padding(24)
+            .frame(maxWidth: 860, alignment: .leading)
+        }
+        .onChange(of: model.settings.shape) { _ in clampSlot() }
+        .onChange(of: model.settings.rectSize) { _ in clampSlot() }
+        .onChange(of: model.settings.circleCount) { _ in clampSlot() }
+        .onChange(of: selectedSlot) { _ in clampSlot() }
+        .alert("删除应用预设？", isPresented: $showDeleteConfirm) {
+            Button("取消", role: .cancel) {}
+            Button("删除", role: .destructive) { onDelete() }
+        } message: {
+            Text("“\(preset.name)”的所有格子内容将被删除。")
+        }
+    }
+
+    private var header: some View {
+        HStack(spacing: 12) {
+            PresetIconView(bundleID: preset.bundleID, size: 28)
+                .frame(width: 40, height: 40)
+                .background(
+                    RoundedRectangle(cornerRadius: 11, style: .continuous)
+                        .fill(Color.primary.opacity(0.05))
+                )
+            VStack(alignment: .leading, spacing: 2) {
+                Text(preset.name)
+                    .font(.system(size: 19, weight: .bold))
+                Text(preset.isGlobal ? "当没有匹配到应用预设时使用" : (preset.bundleID ?? ""))
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            if !preset.isGlobal {
+                Button {
+                    showDeleteConfirm = true
+                } label: {
+                    Label("删除预设", systemImage: "trash")
+                        .font(.system(size: 11))
+                }
+                .buttonStyle(.borderless)
+                .foregroundStyle(.red)
+            }
+        }
+    }
+
+    private var slotEditor: some View {
+        let slot = readSlot()
+        let index = safeSlot
+        let numberKey: String? = geometry.numberKeys.indices.contains(index) ? geometry.numberKeys[index] : nil
+
+        return VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 8) {
+                Text("格子 \(index + 1)")
+                    .font(.system(size: 14, weight: .bold))
+                if let numberKey {
+                    Text("数字键")
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                    KeycapView(text: numberKey, fontSize: 11)
+                }
+                Spacer()
+                Text("共 \(slotCount) 个格子")
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+            }
+
+            VStack(alignment: .leading, spacing: 8) {
+                Text("图标")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                HStack(spacing: 10) {
+                    SlotIconView(icon: slot.icon, size: 20, color: .primary)
+                        .frame(width: 42, height: 42)
+                        .background(
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .fill(Color.primary.opacity(0.05))
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .stroke(Color.primary.opacity(0.10), lineWidth: 1)
+                        )
+                    TextField("SF Symbol 名称或 Emoji", text: iconBinding)
+                        .textFieldStyle(.roundedBorder)
+                        .font(.system(size: 12))
+                }
+                Text("常用图标")
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+                LazyVGrid(columns: Array(repeating: GridItem(.fixed(30), spacing: 5), count: 8), spacing: 5) {
+                    ForEach(Self.symbolSuggestions, id: \.self) { symbol in
+                        Button {
+                            var updated = readSlot()
+                            updated.icon = symbol
+                            writeSlot(updated)
+                        } label: {
+                            Image(systemName: symbol)
+                                .font(.system(size: 13))
+                                .frame(width: 30, height: 30)
+                                .foregroundStyle(slot.icon == symbol ? Color.accentColor : Color.primary.opacity(0.8))
+                                .background(
+                                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                        .fill(slot.icon == symbol ? Color.accentColor.opacity(0.14) : Color.primary.opacity(0.045))
+                                )
+                        }
+                        .buttonStyle(.plain)
+                        .help(symbol)
+                    }
+                }
+                Text("或选择 Emoji")
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+                LazyVGrid(columns: Array(repeating: GridItem(.fixed(30), spacing: 5), count: 8), spacing: 5) {
+                    ForEach(Self.emojiSuggestions, id: \.self) { emoji in
+                        Button {
+                            var updated = readSlot()
+                            updated.icon = emoji
+                            writeSlot(updated)
+                        } label: {
+                            Text(emoji)
+                                .font(.system(size: 16))
+                                .frame(width: 30, height: 30)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                        .fill(slot.icon == emoji ? Color.accentColor.opacity(0.14) : Color.primary.opacity(0.045))
+                                )
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+
+            Divider()
+
+            VStack(alignment: .leading, spacing: 8) {
+                Text("填入的文字")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                TextEditor(text: textBinding)
+                    .font(.system(size: 13))
+                    .frame(minHeight: 88, maxHeight: 120)
+                    .padding(6)
+                    .background(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(Color(nsColor: .textBackgroundColor))
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .stroke(Color.primary.opacity(0.12), lineWidth: 1)
+                    )
+                HStack {
+                    Text("\(slot.text.count) 字")
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button("清空文字") {
+                        var updated = readSlot()
+                        updated.text = ""
+                        writeSlot(updated)
+                    }
+                    .buttonStyle(.borderless)
+                    .font(.system(size: 11))
+                }
+            }
+        }
+        .padding(18)
+        .frame(maxWidth: 320, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(Color(nsColor: .controlBackgroundColor).opacity(0.5))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .stroke(Color.primary.opacity(0.06), lineWidth: 1)
+        )
+    }
+
+    private func clampSlot() {
+        let count = max(slotCount, 1)
+        if selectedSlot >= count {
+            selectedSlot = count - 1
+        } else if selectedSlot < 0 {
+            selectedSlot = 0
+        }
+    }
+}
+
+// MARK: - Shortcut
+
+struct ShortcutSettingsView: View {
+    @ObservedObject var model: AppModel
+    @StateObject private var recorder = ShortcutRecorder()
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 24) {
+                header
+                shortcutCard
+                tipCard
+            }
+            .padding(28)
+            .frame(maxWidth: 700, alignment: .leading)
+        }
+        .onDisappear {
+            recorder.cancel()
+        }
+    }
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("快捷键")
+                .font(.system(size: 19, weight: .bold))
+            Text("设置呼出和收起面板的全局快捷键。")
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    @ViewBuilder
+    private var recordButton: some View {
+        if recorder.isRecording {
+            Button("取消录制") {
+                recorder.cancel()
+            }
+            .buttonStyle(.bordered)
+        } else {
+            Button("录制新快捷键") {
+                recorder.start(model: model) { newShortcut in
+                    model.settings.shortcut = newShortcut
+                }
+            }
+            .buttonStyle(.borderedProminent)
+        }
+    }
+
+    private var shortcutCard: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack {
+                Text("当前快捷键")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                Spacer()
+                if recorder.isRecording {
+                    HStack(spacing: 6) {
+                        ProgressView()
+                            .controlSize(.small)
+                        Text("正在录制")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(Color.accentColor)
+                    }
+                }
+            }
+
+            HStack(spacing: 16) {
+                ShortcutKeycaps(shortcut: model.settings.shortcut, fontSize: 19)
+                Spacer()
+                recordButton
+            }
+
+            if recorder.isRecording {
+                Text("请按下新的组合键…纯修饰键快捷键请松开后生效，按 Esc 取消。")
+                    .font(.system(size: 11))
+                    .foregroundStyle(Color.accentColor)
+            } else {
+                Text("默认是 ⌃⇧。纯修饰键快捷键至少需要两个修饰键（例如 ⌃⇧、⌥⌘）；带普通按键的快捷键至少需要 ⌘、⌃ 或 ⌥ 中的一个。")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            if let hint = recorder.hint {
+                Text(hint)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.orange)
+            }
+
+            Divider()
+
+            HStack {
+                Button("恢复默认（⌃⇧）") {
+                    recorder.cancel()
+                    model.settings.shortcut = .defaultShortcut
+                }
+                .buttonStyle(.borderless)
+                .font(.system(size: 11))
+                Spacer()
+                Text("快捷键对所有应用生效")
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(22)
+        .background(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(Color(nsColor: .controlBackgroundColor).opacity(0.5))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .stroke(
+                    recorder.isRecording ? Color.accentColor.opacity(0.7) : Color.primary.opacity(0.06),
+                    lineWidth: recorder.isRecording ? 1.5 : 1
+                )
+        )
+    }
+
+    private var tipCard: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: "lightbulb.fill")
+                .font(.system(size: 13))
+                .foregroundStyle(.yellow)
+            Text("如果快捷键没有反应，请先在「权限与使用」页面开启辅助功能权限。系统保留的快捷键可能无法被 Slot 使用，换一个组合即可。")
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(14)
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(Color.primary.opacity(0.035))
+        )
+    }
+}
+
+final class ShortcutRecorder: ObservableObject {
+    @Published private(set) var isRecording = false
+    @Published var hint: String?
+
+    private weak var model: AppModel?
+    private var monitor: Any?
+    private var closeObserver: NSObjectProtocol?
+    private var candidateFlags: CGEventFlags?
+    private var onCaptured: ((Shortcut) -> Void)?
+
+    private static let functionKeys: Set<UInt16> = [
+        122, 120, 99, 118, 96, 97, 98, 100, 101, 109, 103, 111,
+        105, 107, 113, 106, 64, 79, 80, 90
+    ]
+
+    func start(model: AppModel, onCaptured: @escaping (Shortcut) -> Void) {
+        cancel()
+        self.model = model
+        self.onCaptured = onCaptured
+        self.hint = nil
+        self.candidateFlags = nil
+        self.isRecording = true
+        model.isRecordingShortcut = true
+
+        monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .flagsChanged]) { [weak self] event in
+            guard let self, self.isRecording else { return event }
+            return self.handle(event)
+        }
+        closeObserver = NotificationCenter.default.addObserver(
+            forName: NSWindow.willCloseNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            DispatchQueue.main.async {
+                self?.cancel()
+            }
+        }
+    }
+
+    func cancel() {
+        if let monitor {
+            NSEvent.removeMonitor(monitor)
+            self.monitor = nil
+        }
+        if let closeObserver {
+            NotificationCenter.default.removeObserver(closeObserver)
+            self.closeObserver = nil
+        }
+        if isRecording {
+            isRecording = false
+        }
+        model?.isRecordingShortcut = false
+        candidateFlags = nil
+        onCaptured = nil
+    }
+
+    deinit {
+        if let monitor {
+            NSEvent.removeMonitor(monitor)
+        }
+        if let closeObserver {
+            NotificationCenter.default.removeObserver(closeObserver)
+        }
+        model?.isRecordingShortcut = false
+    }
+
+    private func handle(_ event: NSEvent) -> NSEvent? {
+        if event.type == .keyDown {
+            if event.keyCode == 53 {
+                cancel()
+                return nil
+            }
+            let flags = Shortcut.cgFlags(from: event.modifierFlags)
+            let isFunction = Self.functionKeys.contains(event.keyCode)
+            let hasNonShift = flags.contains(.maskCommand) || flags.contains(.maskControl) || flags.contains(.maskAlternate)
+            guard hasNonShift || (isFunction && (flags.isEmpty || flags == .maskShift)) else {
+                hint = "请至少使用 ⌘、⌃ 或 ⌥ 中的一个修饰键（功能键除外）"
+                return nil
+            }
+            let label = Self.keyLabel(for: event)
+            let shortcut = Shortcut(keyCode: event.keyCode, modifiers: flags.rawValue, keyLabel: label)
+            finish(shortcut)
+            return nil
+        }
+
+        if event.type == .flagsChanged {
+            let flags = Shortcut.cgFlags(from: event.modifierFlags)
+            if !flags.isEmpty {
+                candidateFlags = (candidateFlags ?? []).union(flags)
+            } else if let candidate = candidateFlags {
+                candidateFlags = nil
+                let normalized = candidate.intersection(Shortcut.modifierMask)
+                let count = Shortcut(keyCode: nil, modifiers: normalized.rawValue, keyLabel: nil).modifierSymbols.count
+                if count >= 2 {
+                    finish(Shortcut(keyCode: nil, modifiers: normalized.rawValue, keyLabel: nil))
+                } else {
+                    hint = "纯修饰键快捷键至少需要两个键（例如 ⌃⇧）"
+                }
+            }
+            return nil
+        }
+
+        return event
+    }
+
+    private func finish(_ shortcut: Shortcut) {
+        let callback = onCaptured
+        cancel()
+        callback?(shortcut)
+    }
+
+    private static func keyLabel(for event: NSEvent) -> String {
+        switch event.keyCode {
+        case 49: return "Space"
+        case 36: return "Return"
+        case 48: return "Tab"
+        case 51: return "Delete"
+        case 53: return "Esc"
+        case 123: return "←"
+        case 124: return "→"
+        case 125: return "↓"
+        case 126: return "↑"
+        case 122: return "F1"
+        case 120: return "F2"
+        case 99: return "F3"
+        case 118: return "F4"
+        case 96: return "F5"
+        case 97: return "F6"
+        case 98: return "F7"
+        case 100: return "F8"
+        case 101: return "F9"
+        case 109: return "F10"
+        case 103: return "F11"
+        case 111: return "F12"
+        case 105: return "F13"
+        case 107: return "F14"
+        case 113: return "F15"
+        case 106: return "F16"
+        case 64: return "F17"
+        case 79: return "F18"
+        case 80: return "F19"
+        case 90: return "F20"
+        default:
+            if let characters = event.charactersIgnoringModifiers?.uppercased(), !characters.isEmpty,
+               characters.unicodeScalars.allSatisfy({ $0.value >= 32 && $0.value != 127 }) {
+                return characters
+            }
+            return "Key\(event.keyCode)"
+        }
+    }
+}
+
+// MARK: - Permission
+
+struct PermissionSettingsView: View {
+    @ObservedObject var model: AppModel
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 24) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("权限与使用")
+                        .font(.system(size: 19, weight: .bold))
+                    Text("Slot 是一个菜单栏应用，所有功能都在本机完成。")
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                }
+
+                permissionCard
+                usageCard
+            }
+            .padding(28)
+            .frame(maxWidth: 720, alignment: .leading)
+        }
+    }
+
+    private var permissionCard: some View {
+        let trusted = model.accessibilityTrusted
+        return VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 14) {
+                ZStack {
+                    Circle()
+                        .fill((trusted ? Color.green : Color.orange).opacity(0.15))
+                    Image(systemName: trusted ? "checkmark.shield.fill" : "exclamationmark.shield.fill")
+                        .font(.system(size: 22, weight: .semibold))
+                        .foregroundStyle(trusted ? Color.green : Color.orange)
+                }
+                .frame(width: 48, height: 48)
+
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("辅助功能权限")
+                        .font(.system(size: 15, weight: .bold))
+                    Text(trusted ? "已授权，全局快捷键和自动粘贴可用" : "尚未授权")
+                        .font(.system(size: 12))
+                        .foregroundStyle(trusted ? Color.green : Color.orange)
+                }
+                Spacer()
+                Text(trusted ? "已开启" : "未开启")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(trusted ? Color.green : Color.orange)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
+                    .background(
+                        Capsule()
+                            .fill((trusted ? Color.green : Color.orange).opacity(0.12))
+                    )
+            }
+
+            Text("Slot 需要辅助功能权限来监听全局快捷键，并在你选择格子后向当前应用发送 ⌘V 自动粘贴文字。授权后即时生效，无需重启应用。")
+                .font(.system(size: 12))
+                .foregroundStyle(.primary.opacity(0.82))
+                .fixedSize(horizontal: false, vertical: true)
+
+            HStack(spacing: 10) {
+                Button("请求辅助功能权限") {
+                    model.requestAccessibilityPermission()
+                }
+                .buttonStyle(.borderedProminent)
+
+                Button("打开系统设置") {
+                    model.openAccessibilitySettings()
+                }
+                .buttonStyle(.bordered)
+
+                Button("重新检测") {
+                    model.refreshPermissions()
+                }
+                .buttonStyle(.borderless)
+                .font(.system(size: 11))
+                Spacer()
+            }
+
+            if !trusted {
+                Text("未授权时仍可通过菜单栏图标打开面板；选择格子后文字会复制到剪贴板，可手动粘贴。")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(22)
+        .background(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(Color(nsColor: .controlBackgroundColor).opacity(0.5))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .stroke(Color.primary.opacity(0.06), lineWidth: 1)
+        )
+    }
+
+    private var usageCard: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("快速上手")
+                .font(.system(size: 15, weight: .bold))
+
+            usageRow(title: "呼出 / 收起面板", content: {
+                ShortcutKeycaps(shortcut: model.settings.shortcut, fontSize: 12)
+            })
+            usageRow(title: "移动高亮", content: {
+                HStack(spacing: 4) {
+                    KeycapView(text: "←", fontSize: 12)
+                    KeycapView(text: "↑", fontSize: 12)
+                    KeycapView(text: "↓", fontSize: 12)
+                    KeycapView(text: "→", fontSize: 12)
+                }
+            })
+            usageRow(title: "数字键直接填入", content: {
+                Text("布局不超过 10 个格子时可用；3×3 对应小键盘排列")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+            })
+            usageRow(title: "确认并填入", content: {
+                HStack(spacing: 4) {
+                    KeycapView(text: "Space", fontSize: 12)
+                    KeycapView(text: "↩", fontSize: 12)
+                    Text("或点击格子")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                }
+            })
+            usageRow(title: "隐藏面板", content: {
+                KeycapView(text: "Esc", fontSize: 12)
+            })
+
+            Divider()
+
+            Text("不同应用会自动匹配专属预设，没有匹配时使用全局预设。所有设置自动保存在本机。")
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(22)
+        .background(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(Color(nsColor: .controlBackgroundColor).opacity(0.5))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .stroke(Color.primary.opacity(0.06), lineWidth: 1)
+        )
+    }
+
+    private func usageRow<Content: View>(title: String, @ViewBuilder content: () -> Content) -> some View {
+        HStack(alignment: .center, spacing: 12) {
+            Text(title)
+                .font(.system(size: 12, weight: .medium))
+                .frame(width: 130, alignment: .leading)
+            content()
+            Spacer(minLength: 0)
+        }
+    }
+}

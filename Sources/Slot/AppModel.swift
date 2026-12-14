@@ -1,0 +1,186 @@
+import AppKit
+import ApplicationServices
+import Combine
+import SwiftUI
+
+final class AppModel: ObservableObject {
+    @Published var settings: AppSettings {
+        didSet {
+            scheduleSave()
+        }
+    }
+    @Published var selectedIndex: Int = 0
+    @Published var activePreset: AppPreset?
+    @Published var accessibilityTrusted: Bool = AXIsProcessTrusted()
+    @Published var isRecordingShortcut: Bool = false
+
+    var lastExternalApp: NSRunningApplication?
+
+    private let storeURL: URL
+    private var saveWorkItem: DispatchWorkItem?
+
+    var globalPreset: AppPreset {
+        settings.presets.first(where: { $0.isGlobal }) ?? AppSettings.defaultGlobalPreset()
+    }
+
+    var globalPresetID: UUID {
+        globalPreset.id
+    }
+
+    init() {
+        let supportDirectory = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Application Support")
+        let directory = supportDirectory.appendingPathComponent("Slot", isDirectory: true)
+        self.storeURL = directory.appendingPathComponent("settings.json")
+
+        var loaded: AppSettings
+        if let data = try? Data(contentsOf: storeURL),
+           let decoded = try? JSONDecoder().decode(AppSettings.self, from: data) {
+            loaded = decoded
+        } else {
+            loaded = AppSettings()
+        }
+        self.settings = AppModel.normalize(loaded)
+    }
+
+    // MARK: - Persistence
+
+    private static func normalize(_ input: AppSettings) -> AppSettings {
+        var settings = input
+        if !settings.presets.contains(where: { $0.isGlobal }) {
+            settings.presets.insert(AppSettings.defaultGlobalPreset(), at: 0)
+        }
+        for index in settings.presets.indices {
+            while settings.presets[index].slots.count < LayoutEngine.maxSlotCount {
+                settings.presets[index].slots.append(SlotContent(icon: "square.dashed", text: ""))
+            }
+        }
+        return settings
+    }
+
+    private func scheduleSave() {
+        saveWorkItem?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            self?.writeToDisk()
+        }
+        saveWorkItem = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25, execute: work)
+    }
+
+    func flushSave() {
+        saveWorkItem?.cancel()
+        saveWorkItem = nil
+        writeToDisk()
+    }
+
+    private func writeToDisk() {
+        do {
+            let directory = storeURL.deletingLastPathComponent()
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+            let data = try encoder.encode(settings)
+            try data.write(to: storeURL, options: .atomic)
+        } catch {
+            NSLog("Slot: failed to save settings: \(error)")
+        }
+    }
+
+    // MARK: - Lookups & bindings
+
+    func presetForApp(_ bundleID: String?) -> AppPreset {
+        guard let bundleID, !bundleID.isEmpty else { return globalPreset }
+        if let match = settings.presets.first(where: { preset in
+            guard let candidate = preset.bundleID else { return false }
+            return candidate.caseInsensitiveCompare(bundleID) == .orderedSame
+        }) {
+            return match
+        }
+        return globalPreset
+    }
+
+    func presetIndex(id: UUID) -> Int? {
+        settings.presets.firstIndex(where: { $0.id == id })
+    }
+
+    func binding<T>(_ keyPath: WritableKeyPath<AppSettings, T>) -> Binding<T> {
+        Binding(
+            get: { [weak self] in
+                guard let self else { return AppSettings()[keyPath: keyPath] }
+                return self.settings[keyPath: keyPath]
+            },
+            set: { [weak self] newValue in
+                self?.settings[keyPath: keyPath] = newValue
+            }
+        )
+    }
+
+    func presetBinding(id: UUID) -> Binding<AppPreset>? {
+        guard let index = presetIndex(id: id) else { return nil }
+        return Binding(
+            get: { [weak self] in
+                guard let self else { return AppSettings.defaultGlobalPreset() }
+                if index < self.settings.presets.count {
+                    return self.settings.presets[index]
+                }
+                return self.globalPreset
+            },
+            set: { [weak self] newValue in
+                guard let self else { return }
+                guard let currentIndex = self.settings.presets.firstIndex(where: { $0.id == id }) else { return }
+                self.settings.presets[currentIndex] = newValue
+            }
+        )
+    }
+
+    func addAppPreset(bundleID: String, name: String) {
+        if let existing = settings.presets.first(where: { $0.bundleID?.caseInsensitiveCompare(bundleID) == .orderedSame }) {
+            // Already exists: select it from the UI.
+            _ = existing
+            return
+        }
+        var newPreset = AppPreset(bundleID: bundleID, name: name, slots: globalPreset.slots)
+        while newPreset.slots.count < LayoutEngine.maxSlotCount {
+            newPreset.slots.append(SlotContent(icon: "square.dashed", text: ""))
+        }
+        settings.presets.append(newPreset)
+    }
+
+    func deletePreset(id: UUID) {
+        guard let index = settings.presets.firstIndex(where: { $0.id == id }) else { return }
+        guard !settings.presets[index].isGlobal else { return }
+        settings.presets.remove(at: index)
+    }
+
+    func layoutGeometry(for settings: AppSettings? = nil) -> LayoutGeometry {
+        LayoutEngine.geometry(for: settings ?? self.settings)
+    }
+
+    func resetColors() {
+        settings.slotColor = AppSettings.defaultSlotColor
+        settings.highlightColor = AppSettings.defaultHighlightColor
+        settings.textColor = AppSettings.defaultTextColor
+    }
+
+    // MARK: - Permissions
+
+    func refreshPermissions() {
+        let trusted = AXIsProcessTrusted()
+        if trusted != accessibilityTrusted {
+            accessibilityTrusted = trusted
+        }
+    }
+
+    func requestAccessibilityPermission() {
+        let key = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
+        let options = [key: true] as CFDictionary
+        _ = AXIsProcessTrustedWithOptions(options)
+        refreshPermissions()
+    }
+
+    func openAccessibilitySettings() {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
+            NSWorkspace.shared.open(url)
+        }
+    }
+}
