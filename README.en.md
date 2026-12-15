@@ -8,7 +8,21 @@
 
 Slot is a small macOS menu bar utility: press a global shortcut to open a floating panel, pick a slot with the mouse or keyboard, and the saved text is inserted into the app you were using. It supports per-app presets, a searchable icon library, custom captions on icons, and one-level folders that expand on hover or when reached with the arrow keys.
 
-> Current version: **v1.3.0**. See [GitHub Releases](https://github.com/xiray/slot/releases) for downloads and full release notes.
+> Current version: **v1.4.0**. See [GitHub Releases](https://github.com/xiray/slot/releases) for downloads and full release notes.
+
+## What's new in v1.4.0
+
+- **Per-folder capacity and layout**: in **Presets & Slots**, each folder can set **capacity 1–16** and **columns 1–4** independently, with `2×2`, `3×3`, and `4×4` preset buttons. Rows are calculated automatically. Reducing capacity shows a confirmation before configured children beyond the new limit are deleted.
+- **Unused placeholders are hidden automatically**: in the panel, a folder shows only configured children, wrapped and compacted according to its column count. Empty placeholders are not shown. A folder with no configured children does not expand; clicking it shows a hint.
+- **Drag to organize** in the **Presets & Slots** preview:
+  - drag top-level slots to reorder them;
+  - drag folder children to reorder them;
+  - drop a normal slot onto a folder to place it in the folder's first free position;
+  - drop a normal slot onto a folder child to swap the two;
+  - drag a folder child to the root: an empty root slot receives it, an occupied normal root slot swaps with it, and another folder receives it in its first free position;
+  - folders still cannot be nested.
+- **Compact once**: **Compact** in the preset editor header moves configured slots and children to the front in their existing order and puts unused placeholders at the end.
+- **Backward compatible with v1.3.0 settings**: folders without capacity/column fields default to capacity 16 and 4 columns; unused placeholders in them are hidden in the panel.
 
 ## What's new in v1.3.0
 
@@ -37,7 +51,8 @@ Slot is a small macOS menu bar utility: press a global shortcut to open a floati
 - **Transparent panel**: the root panel has no background plate or container; the dots float directly over the current desktop or app. An expanded folder uses its own card, placed on the folder's side of the panel
 - **Icon library**: 377 SF Symbols and 371 Emoji with grouped browsing, Chinese/English keyword search, and manual entry
 - **Icon captions**: up to 12 characters shown under an icon; they are not inserted
-- **One-level folders**: top-level slots can become folders with custom icons and captions and up to 16 children; folders cannot be nested; the card opens beside the folder and its size is independently adjustable
+- **One-level folders**: top-level slots can become folders with custom icons and captions. Each folder has its own capacity (1–16) and column count (1–4), hides unused placeholders, and compacts configured children. The card opens beside the folder and its visual size is independently adjustable; folders cannot be nested
+- **Drag to organize**: reorder top-level slots and folder children, drag slots into or out of folders, and compact unused placeholders with one click
 - **Ways to choose a slot**
   - Hover to highlight, click to insert
   - Hover over a folder, or move the root highlight onto it with the arrow keys, to expand it immediately
@@ -129,7 +144,7 @@ Select any top-level slot in **Presets & Slots** and click **Make Folder**. Its 
 
 Rules:
 
-- Folders live only at the top level and hold up to **16 children**, expanded as a 4×4 grid.
+- Folders live only at the top level. Each folder defaults to 16 children and can independently set **capacity 1–16** and **columns 1–4**; unused children are hidden automatically.
 - **No nesting**: folder children have no **Make Folder** action. If an imported settings file contains nested folders, the nested folder flag is removed and only that child's icon, caption, and text are kept.
 - Children support the same icon, caption, inserted text, and multi-line editing as regular slots.
 - Changing the layout does not delete folder contents; folders hidden by a smaller layout remain in the saved settings.
@@ -147,12 +162,33 @@ Controls:
 
 The expanded folder appears right beside the folder on its side of the panel: left-column folders open to the left, right-column folders to the right, top-row folders upward, and bottom-row folders downward. A centered folder prefers opening downward and tries the other directions if there is no room. The root panel stays at the same screen position and the card automatically stays inside the visible screen. If one side does not fit, another direction is used; only in extreme cases does the card overlay the area next to the folder. Passing over other top-level slots on the way to a child does not collapse the folder; hovering a different folder switches to it, while clicking outside or pressing `Esc` with the folder focused collapses it.
 
+### Folder capacity and layout
+
+Select a folder in **Presets & Slots** and use **Folder layout** on the right to configure each folder independently:
+
+- **Presets**: `2×2` (capacity 4, 2 columns), `3×3` (capacity 9, 3 columns), and `4×4` (capacity 16, 4 columns).
+- **Capacity**: a 1–16 stepper; **Columns**: a 1–4 stepper. Rows are calculated as `ceil(capacity ÷ columns)`.
+- **Reducing capacity**: if configured children exist beyond the new limit, a confirmation appears. Confirming deletes those children permanently. Removing only empty placeholders does not prompt.
+- **Hiding placeholders**: a child counts as unused only when its caption and inserted text are both empty and its icon is empty or a placeholder (`square.dashed` / `circle.fill`). Unused children are not shown in the panel; configured children wrap into the current column count and are compacted. For example, 3 configured children with 2 columns render as two rows (2 + 1) without leaving a gap.
+- **All empty**: an empty folder does not expand in the panel; clicking or confirming it shows **This folder has no configured items yet**.
+- **Settings preview**: the left side shows the full editable grid for the capacity and columns, including placeholders; the panel preview shows only configured children.
+
+### Drag to organize
+
+Use the mouse in the preset editor previews:
+
+- **Root order**: drag one top-level slot onto another to reorder. Dropping onto a normal slot moves it; dropping onto a folder moves it into that folder.
+- **Child order**: drag a child onto another child in the folder preview to reorder.
+- **Root slot into a folder**: dropping onto a top-level folder uses its first free child position; dropping onto a particular child swaps with that child. A full target folder or a source folder is rejected, so folders never nest.
+- **Child out to the root**: dropping onto an empty root slot moves it out; dropping onto an occupied normal root slot swaps the two; dropping onto another folder uses that folder's first free position.
+- **Compact**: the **Compact** button in the editor header groups configured slots or children of the current container at the front in their existing order and moves placeholders to the end without changing any content.
+
 ### Folder card size
 
-Drag **Appearance & Layout → Folder card size** to set the 4×4 folder card between 60% and 150% of its default size (default 100%):
+Drag **Appearance & Layout → Folder card size** to set the folder card between 60% and 150% of its default size (default 100%):
 
 - It is independent of **Panel size**; changing the root panel size no longer changes the folder card.
-- Only the cell sizes, spacing, padding, and header type of the expanded card change. The folder still holds 16 children and the root panel stays the same size.
+- Only the cell sizes, spacing, padding, and header type of the expanded card change. Folder capacity, columns, and configured children do not change, and the root panel stays the same size.
 - If an older settings file has no `folderScale`, the card inherits the previous main-panel size on first load. Resetting to 100% or adjusting the slider makes it independent from then on.
 - The card picks a direction that fits near the folder and is always kept inside the visible screen.
 
@@ -167,7 +203,7 @@ Drag **Appearance & Layout → Folder card size** to set the 4×4 folder card be
 | `Esc` | Return from child to folder; collapse an expanded folder; otherwise hide the panel |
 | Number keys `0`–`9` | Insert a top-level regular slot when there are 10 slots or fewer; a top-level folder expands and enters |
 
-Number keys are not available inside the 16-slot expanded folder; use the arrow keys. For a 3×3 rectangle, number keys follow the numeric keypad: `7 8 9 / 4 5 6 / 1 2 3`.
+Number keys are not available on folder children; use the arrow keys. For a 3×3 rectangle, number keys follow the numeric keypad: `7 8 9 / 4 5 6 / 1 2 3`.
 
 ### Multi-line text
 
@@ -208,7 +244,13 @@ Check whether Accessibility permission has been granted. Without it, the clipboa
 Make sure the slot really is a folder: its dot has a small chevron badge at the upper-right and a thin inner outline. Hover over it, or move the root highlight onto it with the arrow keys. Folder children cannot be folders themselves.
 
 **How do the arrow keys work inside a folder?**
-With the root folder focused, press `→`, `Space`, or `Return` to enter the first child. Use the arrow keys to move around the 4×4 children, and `Space` / `Return` to insert. `Esc`, or `←` from the first column, returns to the folder; another `Esc` collapses it.
+With the root folder focused, press `→`, `Space`, or `Return` to enter the first visible child. Use the arrow keys to move within the current rows and columns, and `Space` / `Return` to insert. `Esc`, or `←` from the first column, returns to the folder; another `Esc` collapses it. Once placeholders are hidden, focus moves only between configured children.
+
+**I configured a child, why isn't it shown in the panel?**
+A child is shown only if it has at least one configured value (an icon caption, inserted text, or an icon that is not a placeholder). Check the editable grid on the left in **Presets & Slots** and fill the empty slot; alternatively, the folder capacity may have been reduced and the child beyond the limit deleted after confirmation.
+
+**How do I reorder slots or move them into and out of folders?**
+Drag configured slots directly in the preset editor preview. Dropping onto a folder puts the slot in its first free position; dropping onto a specific child swaps places. Drag a child onto an empty root slot to move it out, or onto another folder to move it in. **Compact** in the header groups configured slots at the front and moves placeholders to the end.
 
 **The folder disappears when I move the pointer toward its children?**
 Update to v1.2.1 or later. Earlier versions collapsed the folder while the pointer crossed other top-level slots; hover paths no longer close an expanded folder.
@@ -273,6 +315,8 @@ The settings file is JSON with backward-compatible fields. Here is a preset frag
           "icon": "folder.fill",
           "text": "",
           "label": "Work",
+          "folderCapacity": 9,
+          "folderColumns": 3,
           "folderItems": [
             {
               "icon": "envelope.fill",
@@ -289,7 +333,8 @@ The settings file is JSON with backward-compatible fields. Here is a preset frag
 
 - `slots` holds the top-level slots; each preset is saved with at least 16 entries.
 - `label` is the icon caption, up to 12 characters; a missing value behaves like an empty string.
-- A non-`null` `folderItems` array marks a folder with up to 16 entries; children never contain their own `folderItems`.
+- A non-`null` `folderItems` array marks a folder. `folderCapacity` is its capacity (1–16, default 16) and `folderColumns` its column count (1–4, default 4). After normalization, `folderItems` has exactly the configured capacity, and children never contain their own `folderItems`, `folderCapacity`, or `folderColumns`.
+- Only configured children are shown: a placeholder with empty caption and text plus a `square.dashed` or `circle.fill` icon is hidden. If `folderCapacity` is smaller than the stored configured children, normalization trims the excess; the settings editor confirms before doing so.
 - Unknown fields from newer versions are ignored by older readers; missing new fields use defaults.
 - A full export also includes `circleCount`, `slotColor`, `highlightColor`, `textColor`, `panelScale`, `folderScale`, `shortcut`, and `restoreClipboard`. `folderScale` is the independent folder-card scale (0.6–1.5, default 1.0); when missing in older files it defaults to `panelScale`.
 
@@ -313,7 +358,7 @@ Run the automated tests:
 swift test
 ```
 
-They cover old-settings compatibility, caption/folder encoding and decoding, nested-folder cleanup, 4×4 folder geometry, folder-size independence, all four anchored expansion directions and screen bounds, root/card positions inside the expanded window, and the validity and uniqueness of the built-in SF Symbol library.
+They cover old-settings compatibility, caption/folder encoding and decoding, nested-folder cleanup, folder capacity/columns and configured-child detection, compact wrapping after placeholders are hidden, empty folders, root/child drag reordering and cross-level swaps, compacting, folder-size independence, all four anchored expansion directions and screen bounds, root/card positions inside the expanded window, and the validity and uniqueness of the built-in SF Symbol library.
 
 ## Releasing
 
@@ -343,7 +388,8 @@ Sources/Slot/
   Models.swift                Layout/color/shortcut/preset models and layout geometry
   IconLibrary.swift           Grouped SF Symbols / Emoji candidates and search filtering
   IconPickerView.swift        Searchable icon picker
-  FolderChildrenPreview.swift 4×4 folder-child preview in Settings
+  FolderChildrenPreview.swift Folder capacity/column preview in Settings
+  PresetDragDrop.swift        Drag tokens and reorder/move/compact helpers for the preset editor
   Localization.swift          English and Chinese strings
   LaunchAtLogin.swift         Launch at Login (SMAppService)
   SettingsTransfer.swift      Export / import panels

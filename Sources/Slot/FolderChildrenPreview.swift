@@ -1,22 +1,23 @@
 import SwiftUI
 
-/// Flat 4×4 preview of a folder's children, shown next to the root grid while
-/// editing a folder in Settings.
+/// Preview of every editable child in a folder (including unused placeholders),
+/// shown next to the root grid while editing a folder in Settings.
 struct FolderChildrenPreview: View {
     let settings: AppSettings
     let folder: SlotContent
+    let folderIndex: Int
     @Binding var selectedItem: Int?
+    var dragPayload: ((Int) -> String?)? = nil
+    var onDrop: ((String, Int) -> Bool)? = nil
+
+    @State private var dropTarget: Int?
 
     var body: some View {
-        let geometry = LayoutEngine.geometry(
-            shape: .rectangle,
-            rectSize: LayoutEngine.folderColumns,
-            circleCount: 0,
-            cellSize: 30,
-            gap: 5
-        )
+        let geometry = LayoutEngine.folderEditorGeometry(for: folder, cellSize: 30, gap: 5)
         let items = folder.folderItems ?? []
         let highlight = settings.highlightColor.color
+        let columns = folder.effectiveFolderColumns
+        let rows = (folder.effectiveFolderCapacity + columns - 1) / columns
 
         VStack(alignment: .leading, spacing: 7) {
             HStack(spacing: 5) {
@@ -28,24 +29,19 @@ struct FolderChildrenPreview: View {
                     .foregroundStyle(settings.textColor.color)
                     .lineLimit(1)
                 Spacer(minLength: 8)
-                Text("4 × 4")
+                Text("\(columns) × \(rows) · \(folder.visibleFolderItems.count)/\(folder.effectiveFolderCapacity)")
                     .font(.system(size: 8, weight: .medium, design: .rounded))
                     .foregroundStyle(settings.textColor.color.opacity(0.5))
+                    .lineLimit(1)
+                    .help(L("列数 × 行数 · 已设置 / 容量"))
             }
             .padding(.horizontal, 3)
 
             ZStack {
                 ForEach(geometry.centers.indices, id: \.self) { index in
-                    let item = items[safe: index] ?? SlotContent(icon: "square.dashed", text: "")
-                    PanelSlotView(
-                        content: item,
-                        selected: selectedItem == index,
-                        cellSize: geometry.cellSize,
-                        settings: settings,
-                        onHover: {},
-                        onTap: { selectedItem = index }
-                    )
-                    .position(geometry.centers[index])
+                    let item = items[safe: index] ?? .empty
+                    slotView(item: item, index: index, geometry: geometry)
+                        .position(geometry.centers[index])
                 }
             }
             .frame(width: geometry.areaSize.width, height: geometry.areaSize.height)
@@ -60,5 +56,46 @@ struct FolderChildrenPreview: View {
             RoundedRectangle(cornerRadius: 16, style: .continuous)
                 .stroke(highlight.opacity(0.45), lineWidth: 1)
         )
+    }
+
+    @ViewBuilder
+    private func slotView(item: SlotContent, index: Int, geometry: LayoutGeometry) -> some View {
+        let base = PanelSlotView(
+            content: item,
+            selected: selectedItem == index,
+            cellSize: geometry.cellSize,
+            settings: settings,
+            onHover: {},
+            onTap: { selectedItem = index }
+        )
+
+        Group {
+            if item.isConfigured, let token = dragPayload?(index) {
+                base.draggable(token)
+            } else {
+                base
+            }
+        }
+        .overlay {
+            if dropTarget == index {
+                Circle()
+                    .stroke(
+                        Color.accentColor,
+                        style: StrokeStyle(lineWidth: 2.5, dash: [4, 3])
+                    )
+                    .padding(-3)
+                    .allowsHitTesting(false)
+            }
+        }
+        .dropDestination(for: String.self) { tokens, _ in
+            guard let token = tokens.first else { return false }
+            return onDrop?(token, index) ?? false
+        } isTargeted: { targeted in
+            if targeted {
+                dropTarget = index
+            } else if dropTarget == index {
+                dropTarget = nil
+            }
+        }
     }
 }

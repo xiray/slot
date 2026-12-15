@@ -63,25 +63,39 @@ struct SlotContent: Codable, Equatable {
     /// Optional short caption shown on the icon in the panel.
     var label: String
     /// A non-nil array marks this slot as a folder. Folders are only allowed at
-    /// the top level and hold up to `folderCapacity` ordinary slots.
+    /// the top level and hold up to `maxFolderCapacity` ordinary slots.
     var folderItems: [SlotContent]?
+    /// Number of editable children in a folder (1...16). `nil` means the
+    /// default 16 so files written before configurable folders stay small.
+    var folderCapacity: Int?
+    /// Columns used when the folder is displayed. Rows are derived from the
+    /// number of visible children. `nil` means the default 4 columns.
+    var folderColumns: Int?
 
-    static let folderCapacity = 16
+    static let maxFolderCapacity = 16
+    static let maxFolderColumns = 4
+    static let defaultFolderCapacity = 16
+    static let defaultFolderColumns = 4
+    static let empty = SlotContent(icon: "square.dashed", text: "")
 
     init(
         icon: String = "circle.fill",
         text: String = "",
         label: String = "",
-        folderItems: [SlotContent]? = nil
+        folderItems: [SlotContent]? = nil,
+        folderCapacity: Int? = nil,
+        folderColumns: Int? = nil
     ) {
         self.icon = icon
         self.text = text
         self.label = label
         self.folderItems = folderItems
+        self.folderCapacity = folderCapacity
+        self.folderColumns = folderColumns
     }
 
     private enum CodingKeys: String, CodingKey {
-        case icon, text, label, folderItems
+        case icon, text, label, folderItems, folderCapacity, folderColumns
     }
 
     /// Custom decoding keeps settings written by versions before icon labels
@@ -91,14 +105,20 @@ struct SlotContent: Codable, Equatable {
         self.icon = try container.decodeIfPresent(String.self, forKey: .icon) ?? "circle.fill"
         self.text = try container.decodeIfPresent(String.self, forKey: .text) ?? ""
         self.label = try container.decodeIfPresent(String.self, forKey: .label) ?? ""
+        self.folderCapacity = try container.decodeIfPresent(Int.self, forKey: .folderCapacity)
+        self.folderColumns = try container.decodeIfPresent(Int.self, forKey: .folderColumns)
         if let items = try container.decodeIfPresent([SlotContent].self, forKey: .folderItems) {
-            self.folderItems = Array(items.prefix(SlotContent.folderCapacity)).map { item in
+            self.folderItems = Array(items.prefix(SlotContent.maxFolderCapacity)).map { item in
                 var child = item
                 child.folderItems = nil
+                child.folderCapacity = nil
+                child.folderColumns = nil
                 return child
             }
         } else {
             self.folderItems = nil
+            self.folderCapacity = nil
+            self.folderColumns = nil
         }
     }
 
@@ -116,20 +136,65 @@ struct SlotContent: Codable, Equatable {
 
     var isFolder: Bool { folderItems != nil }
 
+    var effectiveFolderCapacity: Int {
+        min(max(folderCapacity ?? Self.defaultFolderCapacity, 1), Self.maxFolderCapacity)
+    }
+
+    var effectiveFolderColumns: Int {
+        let capacity = effectiveFolderCapacity
+        return min(max(folderColumns ?? Self.defaultFolderColumns, 1), min(Self.maxFolderColumns, capacity))
+    }
+
+    /// True when a normal slot has user-provided content or a non-placeholder
+    /// icon. Folders always count as configured so an empty folder stays in the
+    /// root preset while its unused children are hidden.
+    var isConfigured: Bool {
+        if isFolder { return true }
+        if !trimmedLabel.isEmpty || !trimmedText.isEmpty { return true }
+        let value = trimmedIcon
+        return !value.isEmpty && value != "square.dashed" && value != "circle.fill"
+    }
+
+    /// Raw indexes and contents of folder children that should be shown in the
+    /// panel. Unused placeholders are removed and the remaining children are
+    /// packed into the folder's configured column count.
+    var visibleFolderEntries: [(index: Int, item: SlotContent)] {
+        (folderItems ?? []).enumerated().compactMap { index, item in
+            item.isConfigured ? (index, item) : nil
+        }
+    }
+
+    var visibleFolderItems: [SlotContent] {
+        visibleFolderEntries.map(\.item)
+    }
+
+    var visibleFolderIndices: [Int] {
+        visibleFolderEntries.map(\.index)
+    }
+
     /// A normalized copy that can safely be used at the top level of a preset.
     /// Folder children never become folders themselves.
     func normalized() -> SlotContent {
         var copy = self
         if let items = folderItems {
-            var normalizedItems = Array(items.prefix(SlotContent.folderCapacity)).map { item in
+            let capacity = effectiveFolderCapacity
+            let columns = effectiveFolderColumns
+            var normalizedItems = Array(items.prefix(capacity)).map { item in
                 var child = item
                 child.folderItems = nil
+                child.folderCapacity = nil
+                child.folderColumns = nil
                 return child
             }
-            while normalizedItems.count < SlotContent.folderCapacity {
-                normalizedItems.append(SlotContent(icon: "square.dashed", text: ""))
+            while normalizedItems.count < capacity {
+                normalizedItems.append(SlotContent.empty)
             }
             copy.folderItems = normalizedItems
+            copy.folderCapacity = capacity
+            copy.folderColumns = columns
+        } else {
+            copy.folderCapacity = nil
+            copy.folderColumns = nil
         }
         return copy
     }
@@ -404,7 +469,6 @@ enum LayoutEngine {
     static let maxSlotCount = 16
     static let panelCellSize: CGFloat = 56
     static let panelGap: CGFloat = 9
-    static let folderColumns = 4
     static let folderCellSize: CGFloat = 42
     static let folderGap: CGFloat = 8
 
@@ -424,16 +488,64 @@ enum LayoutEngine {
         )
     }
 
-    /// The expanded folder is always a flat 4×4 grid. Folders cannot contain
-    /// other folders, so one geometry is enough for every expanded folder.
-    static func folderGeometry(for settings: AppSettings) -> LayoutGeometry {
-        let scale = CGFloat(min(max(settings.folderScale, folderScaleRange.lowerBound), folderScaleRange.upperBound))
-        return geometry(
+    /// Geometry for a flat grid with an arbitrary count of cells and columns.
+    /// Rows are derived from `ceil(capacity / columns)`.
+    static func folderGridGeometry(capacity: Int, columns: Int, cellSize: CGFloat, gap: CGFloat) -> LayoutGeometry {
+        let count = min(max(capacity, 1), SlotContent.maxFolderCapacity)
+        let columnCount = min(max(columns, 1), min(SlotContent.maxFolderColumns, count))
+        let rowCount = (count + columnCount - 1) / columnCount
+        let width = CGFloat(columnCount) * cellSize + CGFloat(columnCount - 1) * gap
+        let height = CGFloat(rowCount) * cellSize + CGFloat(rowCount - 1) * gap
+        var centers: [CGPoint] = []
+        centers.reserveCapacity(count)
+        for index in 0..<count {
+            let row = index / columnCount
+            let column = index % columnCount
+            centers.append(
+                CGPoint(
+                    x: CGFloat(column) * (cellSize + gap) + cellSize / 2,
+                    y: CGFloat(row) * (cellSize + gap) + cellSize / 2
+                )
+            )
+        }
+        return LayoutGeometry(
             shape: .rectangle,
-            rectSize: folderColumns,
+            rectSize: columnCount,
             circleCount: 0,
+            cellSize: cellSize,
+            areaSize: CGSize(width: width, height: height),
+            centers: centers,
+            numberKeys: Array(repeating: nil, count: count)
+        )
+    }
+
+    /// Geometry of the children visible in the panel, after empty placeholders
+    /// are removed and the remaining children are packed into the folder's
+    /// configured column count.
+    static func folderVisibleGeometry(for folder: SlotContent, settings: AppSettings) -> LayoutGeometry? {
+        let visibleCount = folder.visibleFolderItems.count
+        guard visibleCount > 0 else { return nil }
+        let scale = CGFloat(min(max(settings.folderScale, folderScaleRange.lowerBound), folderScaleRange.upperBound))
+        return folderGridGeometry(
+            capacity: visibleCount,
+            columns: folder.effectiveFolderColumns,
             cellSize: folderCellSize * scale,
             gap: folderGap * scale
+        )
+    }
+
+    /// Geometry of every editable slot (including empty placeholders) shown in
+    /// the settings preview.
+    static func folderEditorGeometry(
+        for folder: SlotContent,
+        cellSize: CGFloat = 30,
+        gap: CGFloat = 5
+    ) -> LayoutGeometry {
+        folderGridGeometry(
+            capacity: folder.effectiveFolderCapacity,
+            columns: folder.effectiveFolderColumns,
+            cellSize: cellSize,
+            gap: gap
         )
     }
 
@@ -579,12 +691,14 @@ enum PanelMetrics {
         CGFloat(min(max(settings.folderScale, LayoutEngine.folderScaleRange.lowerBound), LayoutEngine.folderScaleRange.upperBound))
     }
 
-    static func folderPopupSize(for settings: AppSettings) -> CGSize {
-        let area = LayoutEngine.folderGeometry(for: settings).areaSize
+    static func folderPopupSize(for settings: AppSettings, folder: SlotContent) -> CGSize {
+        let area = LayoutEngine.folderVisibleGeometry(for: folder, settings: settings)?.areaSize ?? .zero
         let scale = folderScale(for: settings)
+        let horizontalPadding = folderPadding * 2 * scale
+        let verticalChrome = (folderPadding * 2 + folderHeaderHeight + folderHeaderSpacing) * scale
         return CGSize(
-            width: area.width + folderPadding * 2 * scale,
-            height: area.height + (folderPadding * 2 + folderHeaderHeight + folderHeaderSpacing) * scale
+            width: area.width + horizontalPadding,
+            height: area.height + verticalChrome
         )
     }
 

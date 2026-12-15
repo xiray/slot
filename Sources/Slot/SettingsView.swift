@@ -489,8 +489,12 @@ struct SettingsLayoutPreview: View {
     @Binding var selectedSlot: Int
     var interactive: Bool = true
     var onRootPick: ((Int) -> Void)? = nil
+    var dragPayload: ((Int) -> String?)? = nil
+    var onDrop: ((String, Int) -> Bool)? = nil
     var cellSize: CGFloat = 44
     var gap: CGFloat = 8
+
+    @State private var dropTargetIndex: Int?
 
     var body: some View {
         let geometry = LayoutEngine.geometry(for: settings, cellSize: cellSize, gap: gap)
@@ -500,19 +504,7 @@ struct SettingsLayoutPreview: View {
                 let content = index < preset.slots.count ? preset.slots[index] : SlotContent()
                 let selected = interactive && selectedSlot == index
 
-                PanelSlotView(
-                    content: content,
-                    selected: selected,
-                    cellSize: cellSize,
-                    settings: settings,
-                    onHover: {},
-                    onTap: {
-                        if interactive {
-                            selectedSlot = index
-                            onRootPick?(index)
-                        }
-                    }
-                )
+                slotView(content: content, index: index, selected: selected)
                 .position(geometry.centers[index])
             }
 
@@ -539,6 +531,56 @@ struct SettingsLayoutPreview: View {
         )
         .compositingGroup()
         .shadow(color: .black.opacity(0.22), radius: 10, y: 4)
+    }
+
+    @ViewBuilder
+    private func slotView(content: SlotContent, index: Int, selected: Bool) -> some View {
+        let base = PanelSlotView(
+            content: content,
+            selected: selected,
+            cellSize: cellSize,
+            settings: settings,
+            onHover: {},
+            onTap: {
+                if interactive {
+                    selectedSlot = index
+                    onRootPick?(index)
+                }
+            }
+        )
+
+        if interactive, let onDrop {
+            Group {
+                if content.isConfigured, let token = dragPayload?(index) {
+                    base.draggable(token)
+                } else {
+                    base
+                }
+            }
+            .overlay {
+                if dropTargetIndex == index {
+                    Circle()
+                        .stroke(
+                            Color.accentColor,
+                            style: StrokeStyle(lineWidth: 2.5, dash: [4, 3])
+                        )
+                        .padding(-3)
+                        .allowsHitTesting(false)
+                }
+            }
+            .dropDestination(for: String.self) { tokens, _ in
+                guard let token = tokens.first else { return false }
+                return onDrop(token, index)
+            } isTargeted: { targeted in
+                if targeted {
+                    dropTargetIndex = index
+                } else if dropTargetIndex == index {
+                    dropTargetIndex = nil
+                }
+            }
+        } else {
+            base
+        }
     }
 }
 
@@ -705,6 +747,11 @@ struct PresetIconView: View {
     }
 }
 
+private struct FolderLayoutRequest: Equatable {
+    let capacity: Int
+    let columns: Int
+}
+
 struct PresetEditorView: View {
     @ObservedObject var model: AppModel
     @Binding var preset: AppPreset
@@ -713,6 +760,8 @@ struct PresetEditorView: View {
 
     @State private var showDeleteConfirm = false
     @State private var showRemoveFolderConfirm = false
+    @State private var showFolderResizeConfirm = false
+    @State private var pendingFolderLayout: FolderLayoutRequest?
     @State private var selectedFolderItem: Int?
     @StateObject private var textEditorController = SlotTextEditorController()
 
@@ -747,6 +796,30 @@ struct PresetEditorView: View {
 
     private var isEditingFolderItem: Bool { activeFolderItem != nil }
 
+    private var folderCapacityBinding: Binding<Int> {
+        Binding(
+            get: { rootSlot.effectiveFolderCapacity },
+            set: { newValue in
+                requestFolderLayout(
+                    capacity: newValue,
+                    columns: min(rootSlot.effectiveFolderColumns, newValue)
+                )
+            }
+        )
+    }
+
+    private var folderColumnsBinding: Binding<Int> {
+        Binding(
+            get: { rootSlot.effectiveFolderColumns },
+            set: { newValue in
+                requestFolderLayout(
+                    capacity: rootSlot.effectiveFolderCapacity,
+                    columns: newValue
+                )
+            }
+        )
+    }
+
     private func readSlot() -> SlotContent {
         if let itemIndex = activeFolderItem, let item = rootSlot.folderItems?[safe: itemIndex] {
             return item
@@ -767,6 +840,8 @@ struct PresetEditorView: View {
             }
             var child = content
             child.folderItems = nil
+            child.folderCapacity = nil
+            child.folderColumns = nil
             items[itemIndex] = child
             updated.slots[index].folderItems = items
         } else {
@@ -820,6 +895,8 @@ struct PresetEditorView: View {
                             selectedSlot: $selectedSlot,
                             interactive: true,
                             onRootPick: { _ in selectedFolderItem = nil },
+                            dragPayload: rootDragPayload,
+                            onDrop: handleRootDrop,
                             cellSize: 34,
                             gap: 6
                         )
@@ -827,13 +904,18 @@ struct PresetEditorView: View {
                             FolderChildrenPreview(
                                 settings: model.settings,
                                 folder: rootSlot,
-                                selectedItem: $selectedFolderItem
+                                folderIndex: safeSlot,
+                                selectedItem: $selectedFolderItem,
+                                dragPayload: folderDragPayload,
+                                onDrop: { token, target in
+                                    handleFolderChildDrop(folderIndex: safeSlot, token: token, target: target)
+                                }
                             )
-                            Text(L("点击子格编辑；文件夹不可嵌套"))
+                            Text(L("点击编辑 · 拖动排序 · 文件夹不可嵌套"))
                                 .font(.system(size: 10))
                                 .foregroundStyle(.secondary)
                         } else {
-                            Text(L("点击圆点编辑图标、图标文字与填入内容"))
+                            Text(L("点击编辑 · 拖动排序 · 可拖到文件夹中"))
                                 .font(.system(size: 10))
                                 .foregroundStyle(.secondary)
                         }
@@ -869,6 +951,16 @@ struct PresetEditorView: View {
         } message: {
             Text(L("文件夹内的所有子格内容都会被删除，无法恢复。"))
         }
+        .alert(L("减少文件夹容量？"), isPresented: $showFolderResizeConfirm) {
+            Button(L("取消"), role: .cancel) { pendingFolderLayout = nil }
+            Button(L("减少容量"), role: .destructive) {
+                if let request = pendingFolderLayout {
+                    applyFolderLayout(request)
+                }
+            }
+        } message: {
+            Text(L("超出新容量的已设置子格将被删除，无法恢复。"))
+        }
     }
 
     private var header: some View {
@@ -887,6 +979,14 @@ struct PresetEditorView: View {
                     .foregroundStyle(.secondary)
             }
             Spacer()
+            Button {
+                compactCurrentContainer()
+            } label: {
+                Label(L("整理空位"), systemImage: "arrow.up.to.line")
+                    .font(.system(size: 11))
+            }
+            .buttonStyle(.borderless)
+            .help(L("把已设置的格子移到前面，空位放到最后"))
             if !preset.isGlobal {
                 Button {
                     showDeleteConfirm = true
@@ -897,6 +997,173 @@ struct PresetEditorView: View {
                 .buttonStyle(.borderless)
                 .foregroundStyle(.red)
             }
+        }
+    }
+
+    private var folderLayoutEditor: some View {
+        let capacity = rootSlot.effectiveFolderCapacity
+        let columns = rootSlot.effectiveFolderColumns
+        let rows = (capacity + columns - 1) / columns
+
+        return VStack(alignment: .leading, spacing: 9) {
+            HStack {
+                Text(L("文件夹排布"))
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Text(Lf("%d 列 × %d 行 · %d 格", columns, rows, capacity))
+                    .font(.system(size: 10, weight: .medium, design: .rounded))
+                    .foregroundStyle(.secondary)
+            }
+
+            HStack(spacing: 6) {
+                ForEach([2, 3, 4], id: \.self) { size in
+                    let selected = capacity == size * size && columns == size
+                    Button {
+                        requestFolderLayout(capacity: size * size, columns: size)
+                    } label: {
+                        Text("\(size) × \(size)")
+                            .font(.system(size: 11, weight: .semibold, design: .rounded))
+                            .foregroundStyle(selected ? Color.white : Color.primary.opacity(0.82))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 6)
+                            .background(
+                                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                    .fill(selected ? Color.accentColor : Color.primary.opacity(0.055))
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                    .stroke(Color.primary.opacity(0.08), lineWidth: 1)
+                            )
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+
+            HStack(spacing: 10) {
+                Stepper(value: folderCapacityBinding, in: 1...SlotContent.maxFolderCapacity) {
+                    HStack(spacing: 4) {
+                        Text(L("容量"))
+                        Text("\(capacity)")
+                            .font(.system(size: 11, weight: .semibold, design: .rounded))
+                            .monospacedDigit()
+                    }
+                    .font(.system(size: 11))
+                }
+                .controlSize(.small)
+                Spacer(minLength: 0)
+                Stepper(value: folderColumnsBinding, in: 1...min(SlotContent.maxFolderColumns, capacity)) {
+                    HStack(spacing: 4) {
+                        Text(L("列数"))
+                        Text("\(columns)")
+                            .font(.system(size: 11, weight: .semibold, design: .rounded))
+                            .monospacedDigit()
+                    }
+                    .font(.system(size: 11))
+                }
+                .controlSize(.small)
+            }
+
+            Text(L("容量 1–16，列数 1–4，行数自动计算。面板中只显示已设置的子格，剩余空位会自动隐藏并紧凑排列。"))
+                .font(.system(size: 10))
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(11)
+        .background(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(Color.primary.opacity(0.035))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .stroke(Color.primary.opacity(0.07), lineWidth: 1)
+        )
+    }
+
+    private var rootDragPayload: (Int) -> String? {
+        { index in
+            guard preset.slots[safe: index]?.isConfigured == true else { return nil }
+            return PresetDragPayload.root(index).token
+        }
+    }
+
+    private var folderDragPayload: (Int) -> String? {
+        { itemIndex in
+            guard rootSlot.isFolder,
+                  rootSlot.folderItems?[safe: itemIndex]?.isConfigured == true else { return nil }
+            return PresetDragPayload.folderChild(folderIndex: safeSlot, itemIndex: itemIndex).token
+        }
+    }
+
+    private func requestFolderLayout(capacity: Int, columns: Int) {
+        guard rootSlot.isFolder else { return }
+        let newCapacity = min(max(capacity, 1), SlotContent.maxFolderCapacity)
+        let newColumns = min(max(columns, 1), min(SlotContent.maxFolderColumns, newCapacity))
+        guard newCapacity != rootSlot.effectiveFolderCapacity
+            || newColumns != rootSlot.effectiveFolderColumns else { return }
+        let items = rootSlot.folderItems ?? []
+        if newCapacity < items.count, items.dropFirst(newCapacity).contains(where: \.isConfigured) {
+            pendingFolderLayout = FolderLayoutRequest(capacity: newCapacity, columns: newColumns)
+            showFolderResizeConfirm = true
+            return
+        }
+        applyFolderLayout(FolderLayoutRequest(capacity: newCapacity, columns: newColumns))
+    }
+
+    private func applyFolderLayout(_ request: FolderLayoutRequest) {
+        guard rootSlot.isFolder else { return }
+        var updated = rootSlot
+        var items = updated.folderItems ?? []
+        if items.count > request.capacity {
+            items = Array(items.prefix(request.capacity))
+        }
+        while items.count < request.capacity {
+            items.append(.empty)
+        }
+        updated.folderItems = items
+        updated.folderCapacity = request.capacity
+        updated.folderColumns = request.columns
+        if let item = selectedFolderItem, item >= request.capacity {
+            selectedFolderItem = nil
+        }
+        pendingFolderLayout = nil
+        writeSlot(updated)
+    }
+
+    private func handleRootDrop(token: String, target: Int) -> Bool {
+        guard let payload = PresetDragPayload(token: token) else { return false }
+        var updated = preset
+        guard updated.dropOnRoot(payload, targetIndex: target) else { return false }
+        preset = updated
+        selectedSlot = target
+        selectedFolderItem = nil
+        return true
+    }
+
+    private func handleFolderChildDrop(folderIndex: Int, token: String, target: Int) -> Bool {
+        guard let payload = PresetDragPayload(token: token) else { return false }
+        var updated = preset
+        guard updated.dropOnFolderChild(
+            payload,
+            folderIndex: folderIndex,
+            targetItemIndex: target
+        ) else { return false }
+        preset = updated
+        selectedSlot = folderIndex
+        selectedFolderItem = target
+        return true
+    }
+
+    private func compactCurrentContainer() {
+        var updated = preset
+        if isEditingFolderItem {
+            updated.compactFolderItems(folderIndex: safeSlot)
+            preset = updated
+            selectedFolderItem = updated.slots[safe: safeSlot]?.visibleFolderIndices.first
+        } else {
+            updated.compactRootSlots()
+            preset = updated
+            selectedFolderItem = nil
         }
     }
 
@@ -930,7 +1197,7 @@ struct PresetEditorView: View {
                 }
                 Spacer()
                 if folderItemIndex != nil {
-                    Text(Lf("共 %d 个子格", rootSlot.folderItems?.count ?? 0))
+                    Text(Lf("已设置 %d / %d", rootSlot.visibleFolderItems.count, rootSlot.effectiveFolderCapacity))
                         .font(.system(size: 10))
                         .foregroundStyle(.secondary)
                 } else {
@@ -943,7 +1210,7 @@ struct PresetEditorView: View {
             if folderItemIndex == nil {
                 HStack(spacing: 8) {
                     if rootSlot.isFolder {
-                        Label(L("单层文件夹 · 最多 16 个子格"), systemImage: "folder.fill")
+                        Label(L("单层文件夹 · 容量与排布可自定义"), systemImage: "folder.fill")
                             .font(.system(size: 11, weight: .medium))
                             .foregroundStyle(Color.accentColor)
                         Spacer()
@@ -973,6 +1240,10 @@ struct PresetEditorView: View {
                     RoundedRectangle(cornerRadius: 9, style: .continuous)
                         .fill(Color.accentColor.opacity(rootSlot.isFolder ? 0.09 : 0.04))
                 )
+            }
+
+            if rootSlot.isFolder && folderItemIndex == nil {
+                folderLayoutEditor
             }
 
             VStack(alignment: .leading, spacing: 8) {
@@ -1011,6 +1282,10 @@ struct PresetEditorView: View {
                             .font(.system(size: 12, weight: .semibold))
                     }
                     Text(L("在左侧预览中点击任意子格，即可设置该子格的图标、图标文字和填入内容。文件夹只展开一层，子格不能再设为文件夹。"))
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(L("面板中只显示已设置的子格，未使用的空位会自动隐藏并紧凑排列；拖动可排序，也可以把子格拖到根格子上移出文件夹。"))
                         .font(.system(size: 10))
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -1089,9 +1364,9 @@ struct PresetEditorView: View {
 
     private func convertToFolder() {
         var updated = rootSlot
-        updated.folderItems = (0..<SlotContent.folderCapacity).map { _ in
-            SlotContent(icon: "square.dashed", text: "")
-        }
+        updated.folderItems = (0..<SlotContent.defaultFolderCapacity).map { _ in .empty }
+        updated.folderCapacity = SlotContent.defaultFolderCapacity
+        updated.folderColumns = SlotContent.defaultFolderColumns
         if updated.trimmedIcon.isEmpty || updated.icon == "circle.fill" || updated.icon == "square.dashed" {
             updated.icon = "folder.fill"
         }
@@ -1102,6 +1377,8 @@ struct PresetEditorView: View {
     private func removeFolder() {
         var updated = rootSlot
         updated.folderItems = nil
+        updated.folderCapacity = nil
+        updated.folderColumns = nil
         if updated.icon == "folder.fill" {
             updated.icon = "circle.fill"
         }

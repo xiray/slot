@@ -201,7 +201,8 @@ final class PanelController: NSObject {
         guard acceptsHover() else { return }
         let preset = model.activePreset ?? model.globalPreset
         guard preset.slots[safe: folderIndex]?.isFolder == true else { return }
-        guard (preset.slots[safe: folderIndex]?.folderItems?.indices.contains(itemIndex)) == true else { return }
+        guard let item = preset.slots[safe: folderIndex]?.folderItems?[safe: itemIndex],
+              item.isConfigured else { return }
         let needsResize = model.expandedFolderIndex != folderIndex
         model.selectedIndex = folderIndex
         model.expandedFolderIndex = folderIndex
@@ -230,7 +231,8 @@ final class PanelController: NSObject {
         let previousItem = model.selectedFolderItemIndex
         model.selectedIndex = index
         if isFolder {
-            model.expandedFolderIndex = index
+            let hasVisibleChildren = !preset.slots[index].visibleFolderItems.isEmpty
+            model.expandedFolderIndex = hasVisibleChildren ? index : nil
             if previousIndex != index || previousExpanded != index || resetFolderItemOnSameFolder {
                 model.selectedFolderItemIndex = nil
             }
@@ -253,13 +255,13 @@ final class PanelController: NSObject {
 
     private func enterFolder(index: Int, focusFirstItem: Bool) {
         let preset = model.activePreset ?? model.globalPreset
-        guard preset.slots[index].isFolder else { return }
+        guard preset.slots[index].isFolder,
+              let firstVisibleIndex = preset.slots[index].visibleFolderIndices.first else { return }
         let previousExpanded = model.expandedFolderIndex
         let previousItem = model.selectedFolderItemIndex
         model.selectedIndex = index
         model.expandedFolderIndex = index
-        let itemCount = preset.slots[index].folderItems?.count ?? 0
-        model.selectedFolderItemIndex = focusFirstItem && itemCount > 0 ? 0 : nil
+        model.selectedFolderItemIndex = focusFirstItem ? firstVisibleIndex : nil
         if previousExpanded != model.expandedFolderIndex || previousItem != model.selectedFolderItemIndex {
             updateWindowFrame()
         }
@@ -287,6 +289,10 @@ final class PanelController: NSObject {
         let preset = model.activePreset ?? model.globalPreset
         guard index < preset.slots.count else { return }
         if preset.slots[index].isFolder {
+            if preset.slots[index].visibleFolderItems.isEmpty {
+                Toast.shared.show(L("这个文件夹还没有设置内容"))
+                return
+            }
             enterFolder(index: index, focusFirstItem: true)
             return
         }
@@ -297,7 +303,7 @@ final class PanelController: NSObject {
         guard isShown else { return }
         let preset = model.activePreset ?? model.globalPreset
         guard let folder = preset.slots[safe: folderIndex], folder.isFolder,
-              let item = folder.folderItems?[safe: itemIndex] else { return }
+              let item = folder.folderItems?[safe: itemIndex], item.isConfigured else { return }
         insertText(item.text)
     }
 
@@ -350,16 +356,16 @@ final class PanelController: NSObject {
         let preset = model.activePreset ?? model.globalPreset
         guard let folderIndex = model.expandedFolderIndex,
               let folder = preset.slots[safe: folderIndex], folder.isFolder else { return }
-        let itemCount = min(folder.folderItems?.count ?? 0, SlotContent.folderCapacity)
-        guard itemCount > 0 else { return }
-        let geometry = LayoutEngine.folderGeometry(for: model.settings)
-        let current = model.selectedFolderItemIndex ?? 0
-        guard geometry.centers.indices.contains(current) else {
-            model.selectedFolderItemIndex = 0
+        let visibleIndices = folder.visibleFolderIndices
+        guard !visibleIndices.isEmpty,
+              let geometry = LayoutEngine.folderVisibleGeometry(for: folder, settings: model.settings) else { return }
+        let currentItem = model.selectedFolderItemIndex ?? visibleIndices[0]
+        guard let current = visibleIndices.firstIndex(of: currentItem) else {
+            model.selectedFolderItemIndex = visibleIndices[0]
             return
         }
 
-        if angleDegrees == 180, current % LayoutEngine.folderColumns == 0 {
+        if angleDegrees == 180, current % geometry.rectSize == 0 {
             // Left from the first column returns focus to the parent folder.
             model.selectedFolderItemIndex = nil
             return
@@ -370,8 +376,8 @@ final class PanelController: NSObject {
             in: geometry.centers,
             angleDegrees: angleDegrees
         )
-        guard bestIndex != current, bestIndex < itemCount else { return }
-        model.selectedFolderItemIndex = bestIndex
+        guard bestIndex != current, visibleIndices.indices.contains(bestIndex) else { return }
+        model.selectedFolderItemIndex = visibleIndices[bestIndex]
     }
 
     private func nearestIndex(from currentIndex: Int, in centers: [CGPoint], angleDegrees: Double) -> Int {
@@ -511,12 +517,17 @@ final class PanelController: NSObject {
         let geometry = LayoutEngine.geometry(for: model.settings)
         let rootSize = PanelMetrics.windowSize(for: geometry)
         let preset = model.activePreset ?? model.globalPreset
-        let hasOpenFolder = model.expandedFolderIndex.flatMap { preset.slots[safe: $0] }?.isFolder == true
-        let popupSize = hasOpenFolder ? PanelMetrics.folderPopupSize(for: model.settings) : nil
+        let openFolder: SlotContent? = model.expandedFolderIndex.flatMap { index in
+            guard let folder = preset.slots[safe: index], folder.isFolder,
+                  !folder.visibleFolderItems.isEmpty else { return nil }
+            return folder
+        }
+        let popupSize = openFolder.map { PanelMetrics.folderPopupSize(for: model.settings, folder: $0) }
+        let folderIndex = openFolder == nil ? nil : model.expandedFolderIndex
         let presentation = PanelMetrics.presentation(
             rootFrame: NSRect(origin: baseOrigin, size: rootSize),
             rootGeometry: geometry,
-            folderIndex: hasOpenFolder ? model.expandedFolderIndex : nil,
+            folderIndex: folderIndex,
             popupSize: popupSize,
             visibleFrame: panelVisibleFrame
         )

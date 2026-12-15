@@ -14,10 +14,12 @@ struct PanelView: View {
         let preset = model.activePreset ?? model.globalPreset
         let settings = model.settings
         let folderIndex: Int? = model.expandedFolderIndex.flatMap { index in
-            guard preset.slots.indices.contains(index), preset.slots[index].isFolder else { return nil }
+            guard let folder = preset.slots[safe: index], folder.isFolder,
+                  !folder.visibleFolderItems.isEmpty else { return nil }
             return index
         }
-        let popupSize = folderIndex == nil ? nil : PanelMetrics.folderPopupSize(for: settings)
+        let openFolder = folderIndex.flatMap { preset.slots[safe: $0] }
+        let popupSize = openFolder.map { PanelMetrics.folderPopupSize(for: settings, folder: $0) }
         let rootOrigin = model.panelRootOrigin
         let popupOrigin = model.folderPopupOrigin
         let contentSize = CGSize(
@@ -60,11 +62,20 @@ struct PanelView: View {
             )
 
             if let folderIndex, let popupSize, let folder = preset.slots[safe: folderIndex] {
-                let folderGeometry = LayoutEngine.folderGeometry(for: settings)
+                let folderGeometry = LayoutEngine.folderVisibleGeometry(for: folder, settings: settings)
+                    ?? LayoutEngine.folderGridGeometry(
+                        capacity: 1,
+                        columns: 1,
+                        cellSize: LayoutEngine.folderCellSize,
+                        gap: LayoutEngine.folderGap
+                    )
+                let entries = folder.visibleFolderEntries
                 FolderPopupView(
                     folder: folder,
                     geometry: folderGeometry,
                     settings: settings,
+                    visibleItems: entries.map(\.item),
+                    rawIndices: entries.map(\.index),
                     selectedItemIndex: model.selectedFolderItemIndex,
                     popupSize: popupSize,
                     onHoverItem: { onHoverFolderItem(folderIndex, $0) },
@@ -182,13 +193,14 @@ struct FolderPopupView: View {
     let folder: SlotContent
     let geometry: LayoutGeometry
     let settings: AppSettings
+    let visibleItems: [SlotContent]
+    let rawIndices: [Int]
     let selectedItemIndex: Int?
     let popupSize: CGSize
     let onHoverItem: (Int) -> Void
     let onSelectItem: (Int) -> Void
 
     var body: some View {
-        let items = folder.folderItems ?? []
         let textColor = settings.textColor.color
         let highlight = settings.highlightColor.color
         let scale = PanelMetrics.folderScale(for: settings)
@@ -207,24 +219,27 @@ struct FolderPopupView: View {
                     .foregroundStyle(textColor)
                     .lineLimit(1)
                 Spacer(minLength: 4)
-                Text(L("→ / ↩ 进入 · Esc 返回"))
-                    .font(.system(size: 8.5 * typeScale, weight: .medium))
-                    .foregroundStyle(textColor.opacity(0.56))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
+                if popupSize.width >= 150 {
+                    Text(L("→ / ↩ 进入 · Esc 返回"))
+                        .font(.system(size: 8.5 * typeScale, weight: .medium))
+                        .foregroundStyle(textColor.opacity(0.56))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                }
             }
             .frame(height: headerHeight)
 
             ZStack {
                 ForEach(geometry.centers.indices, id: \.self) { index in
-                    let item = items[safe: index] ?? SlotContent(icon: "square.dashed", text: "")
+                    let item = visibleItems[safe: index] ?? SlotContent.empty
+                    let rawIndex = rawIndices[safe: index] ?? index
                     PanelSlotView(
                         content: item,
-                        selected: selectedItemIndex == index,
+                        selected: selectedItemIndex == rawIndex,
                         cellSize: geometry.cellSize,
                         settings: settings,
-                        onHover: { onHoverItem(index) },
-                        onTap: { onSelectItem(index) }
+                        onHover: { onHoverItem(rawIndex) },
+                        onTap: { onSelectItem(rawIndex) }
                     )
                     .position(geometry.centers[index])
                 }
