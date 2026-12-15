@@ -10,6 +10,19 @@ Slot is a small macOS menu bar utility: press a global shortcut to open a floati
 
 > Current version: **v1.4.0**. See [GitHub Releases](https://github.com/xiray/slot/releases) for downloads and full release notes.
 
+## Contents
+
+- [What's new in v1.4.0](#whats-new-in-v140)
+- [What's new in v1.3.0](#whats-new-in-v130)
+- [Features](#features)
+- [Installation](#installation)
+- [Usage](#usage)
+- [FAQ](#faq)
+- [Data and privacy](#data-and-privacy)
+- [Build from source](#build-from-source)
+- [Releasing](#releasing)
+- [Project structure](#project-structure)
+
 ## What's new in v1.4.0
 
 - **Per-folder capacity and layout**: in **Presets & Slots**, each folder can set **capacity 1–16** and **columns 1–4** independently, with `2×2`, `3×3`, and `4×4` preset buttons. Rows are calculated automatically. Reducing capacity shows a confirmation before configured children beyond the new limit are deleted.
@@ -27,7 +40,7 @@ Slot is a small macOS menu bar utility: press a global shortcut to open a floati
 ## What's new in v1.3.0
 
 - **Folders open beside the folder itself**: the folder card no longer always appears at the far right of the whole panel. A folder on the left opens to the left, one on the right opens to the right, a top-row folder opens upward, and a bottom-row folder opens downward. The root panel stays at the same screen position and the card is kept inside the visible screen area.
-- **Adjustable folder card size**: **Appearance & Layout** now has an independent **Folder card size** slider (60%–150%, default 100%). It changes only the expanded 4×4 card, not the root panel or the number of children. Older settings without this field inherit the old main-panel size on first load.
+- **Adjustable folder card size**: **Appearance & Layout** now has an independent **Folder card size** slider (60%–150%, default 100%). It changes only the expanded card, not the root panel or the number of children (capacity and columns became independently configurable in v1.4.0). Older settings without this field inherit the old main-panel size on first load.
 - **Easier pointer travel**: the card sits next to the folder, so the pointer can move directly from the folder into a child slot. Keyboard navigation, layered `Esc` back-out, and click-outside dismissal are unchanged.
 
 ## Fixed in v1.2.1
@@ -69,7 +82,7 @@ Slot is a small macOS menu bar utility: press a global shortcut to open a floati
 - **Smooth animations**: the panel scales and fades in and out, and the selected/hovered slot is highlighted
 - **Settings**
   - **Appearance & Layout**: rectangle / circle layout, grid size, outer dot count, panel size (60%–150%, default 100%), folder card size (60%–150%, default 100%), colors
-  - **Presets & Slots**: the global preset plus per-app presets, with an icon, an icon caption, and text for each slot; turn a slot into a folder and edit its 4×4 children
+  - **Presets & Slots**: the global preset plus per-app presets, with an icon, an icon caption, and text for each slot; turn a slot into a folder, set its capacity (1–16) and columns (1–4), and edit its children
   - **Shortcut**: record and reset the global shortcut
   - **Permissions & Help**: Accessibility permission, interface language, clipboard protection, Launch at Login, settings import / export, and shortcut help
 - **Onboarding**: a paged walkthrough on first launch that can be skipped, and reopened later from the menu bar menu
@@ -225,7 +238,7 @@ When turned off, the slot text stays on the clipboard for manual pasting (which 
 - Choose **Export Settings…** in **Permissions & Help → Settings Backup** or the menu bar menu to create a JSON file.
 - Choose **Import Settings…** and confirm to replace the current layout, colors, language, shortcut, all presets (including captions, folders, and children), and clipboard setting with the backup.
 - If the file is not a valid Slot settings file, Slot shows an error and leaves the current settings unchanged.
-- Import fills in missing fields, pads every preset to 16 top-level slots and every folder to 16 children, and strips nested-folder flags.
+- Import fills in missing fields, pads every preset to 16 top-level slots and each folder to its configured capacity, and strips nested-folder flags.
 - **Launch at Login** is system login-item state and is not included in the exported JSON.
 
 ### Launch at Login
