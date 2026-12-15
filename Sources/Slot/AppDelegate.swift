@@ -11,7 +11,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     let hotKey: HotKeyManager
 
     private var statusItem: NSStatusItem?
+    private var openPanelMenuItem: NSMenuItem?
     private var permissionWarningItem: NSMenuItem?
+    private var settingsMenuItem: NSMenuItem?
+    private var onboardingMenuItem: NSMenuItem?
+    private var exportSettingsMenuItem: NSMenuItem?
+    private var importSettingsMenuItem: NSMenuItem?
+    private var quitMenuItem: NSMenuItem?
     private var settingsWindow: NSWindow?
     private var onboardingWindow: NSWindow?
     private var permissionTimer: Timer?
@@ -105,6 +111,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
     func applicationDidBecomeActive(_ notification: Notification) {
         model.refreshPermissions()
+        model.refreshLaunchAtLogin()
         hotKey.installIfNeeded()
     }
 
@@ -117,6 +124,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         mainMenu.addItem(appMenuItem)
         let appMenu = NSMenu(title: "Slot")
         appMenu.addItem(withTitle: L("设置…"), action: #selector(showSettingsAction), keyEquivalent: ",").target = self
+        appMenu.addItem(.separator())
+        appMenu.addItem(withTitle: L("导出设置…"), action: #selector(exportSettingsAction), keyEquivalent: "").target = self
+        appMenu.addItem(withTitle: L("导入设置…"), action: #selector(importSettingsAction), keyEquivalent: "").target = self
         appMenu.addItem(.separator())
         appMenu.addItem(withTitle: L("隐藏 Slot"), action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
         appMenu.addItem(.separator())
@@ -153,6 +163,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         let openItem = NSMenuItem(title: L("打开面板"), action: #selector(togglePanelAction), keyEquivalent: "")
         openItem.target = self
         menu.addItem(openItem)
+        openPanelMenuItem = openItem
 
         let permissionItem = NSMenuItem(title: L("⚠︎ 辅助功能权限未开启…"), action: #selector(openPermissionAction), keyEquivalent: "")
         permissionItem.target = self
@@ -162,16 +173,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         let settingsItem = NSMenuItem(title: L("设置…"), action: #selector(showSettingsAction), keyEquivalent: ",")
         settingsItem.target = self
         menu.addItem(settingsItem)
+        settingsMenuItem = settingsItem
 
         let onboardingItem = NSMenuItem(title: L("新手引导"), action: #selector(showOnboardingAction), keyEquivalent: "")
         onboardingItem.target = self
         menu.addItem(onboardingItem)
+        onboardingMenuItem = onboardingItem
+
+        menu.addItem(.separator())
+
+        let exportItem = NSMenuItem(title: L("导出设置…"), action: #selector(exportSettingsAction), keyEquivalent: "")
+        exportItem.target = self
+        menu.addItem(exportItem)
+        exportSettingsMenuItem = exportItem
+
+        let importItem = NSMenuItem(title: L("导入设置…"), action: #selector(importSettingsAction), keyEquivalent: "")
+        importItem.target = self
+        menu.addItem(importItem)
+        importSettingsMenuItem = importItem
 
         menu.addItem(.separator())
 
         let quitItem = NSMenuItem(title: L("退出 Slot"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         quitItem.target = NSApp
         menu.addItem(quitItem)
+        quitMenuItem = quitItem
 
         item.menu = menu
         statusItem = item
@@ -204,13 +230,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
-        guard menu.items.count >= 6 else { return }
-        menu.items[0].title = Lf("打开面板（%@）", model.settings.shortcut.displayString)
-        menu.items[1].title = L("⚠︎ 辅助功能权限未开启…")
-        menu.items[1].isHidden = model.accessibilityTrusted
-        menu.items[2].title = L("设置…")
-        menu.items[3].title = L("新手引导")
-        menu.items[5].title = L("退出 Slot")
+        openPanelMenuItem?.title = Lf("打开面板（%@）", model.settings.shortcut.displayString)
+        permissionWarningItem?.title = L("⚠︎ 辅助功能权限未开启…")
+        permissionWarningItem?.isHidden = model.accessibilityTrusted
+        settingsMenuItem?.title = L("设置…")
+        onboardingMenuItem?.title = L("新手引导")
+        exportSettingsMenuItem?.title = L("导出设置…")
+        importSettingsMenuItem?.title = L("导入设置…")
+        quitMenuItem?.title = L("退出 Slot")
     }
 
     @objc private func togglePanelAction() {
@@ -223,6 +250,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
     @objc private func showOnboardingAction() {
         showOnboarding()
+    }
+
+    @objc private func exportSettingsAction() {
+        SettingsTransfer.export(from: model)
+    }
+
+    @objc private func importSettingsAction() {
+        SettingsTransfer.importSettings(into: model)
     }
 
     @objc private func openPermissionAction() {

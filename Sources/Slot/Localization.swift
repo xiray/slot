@@ -196,6 +196,37 @@ enum L10n {
         "显示名称（可选）": "Display name (optional)",
         "添加": "Add",
 
+        // Launch at login
+        "开机自动启动": "Launch at Login",
+        "登录 macOS 后自动启动 Slot": "Start Slot automatically after you log in to macOS",
+        "需要把 Slot.app 放在「应用程序」文件夹。若移动了应用，请重新开启。": "Keep Slot.app in your Applications folder. If you move the app, turn this on again.",
+        "已注册，但还需要你在系统设置的「登录项」中允许 Slot。": "Registered — you still need to allow Slot in System Settings → General → Login Items.",
+        "打开登录项设置": "Open Login Items Settings",
+        "无法更新开机启动设置：%@": "Couldn't update Launch at Login: %@",
+
+        // Settings backup
+        "设置备份": "Settings Backup",
+        "所有设置都保存在本机。可以导出为 JSON 文件备份，也可以从备份文件恢复。": "All settings are stored on this Mac. Export them to a JSON file for backup, or restore them from a backup file.",
+        "导出设置…": "Export Settings…",
+        "导入设置…": "Import Settings…",
+        "导出设置": "Export Settings",
+        "导入设置": "Import Settings",
+        "导出": "Export",
+        "导入": "Import",
+        "设置已导出": "Settings exported",
+        "设置已导入": "Settings imported",
+        "导出设置失败": "Export failed",
+        "导入设置失败": "Import failed",
+        "导入设置？": "Import settings?",
+        "导入将替换当前的语言、布局、配色、快捷键和全部预设。": "Importing will replace the current language, layout, colors, shortcut, and all presets.",
+        "文件不是有效的 Slot 设置文件。": "This isn't a valid Slot settings file.",
+        "好": "OK",
+
+        // Multi-line slot text
+        "%d 字 · %d 行": "%d characters · %d lines",
+        "插入换行": "Insert Line Break",
+        "支持多行文字：按 Return 换行，也可以把光标移到需要的位置后点「插入换行」。": "Multi-line text is supported: press Return to add a line break, or place the cursor where you want it and click Insert Line Break.",
+
         // Panel preset titles
         "全局预设": "Global Preset",
         " · 应用预设": " · App Preset"

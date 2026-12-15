@@ -14,6 +14,9 @@ final class AppModel: ObservableObject {
     @Published var activePreset: AppPreset?
     @Published var accessibilityTrusted: Bool = AXIsProcessTrusted()
     @Published var isRecordingShortcut: Bool = false
+    @Published var launchAtLoginActive: Bool = LaunchAtLogin.isActive
+    @Published var launchAtLoginNeedsApproval: Bool = LaunchAtLogin.needsApproval
+    @Published var launchAtLoginError: String?
 
     var lastExternalApp: NSRunningApplication?
 
@@ -74,6 +77,21 @@ final class AppModel: ObservableObject {
         saveWorkItem?.cancel()
         saveWorkItem = nil
         writeToDisk()
+    }
+
+    // MARK: - Settings transfer
+
+    func exportSettings(to url: URL) throws {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        let data = try encoder.encode(settings)
+        try data.write(to: url, options: .atomic)
+    }
+
+    func importSettings(from url: URL) throws {
+        let data = try Data(contentsOf: url)
+        let decoded = try JSONDecoder().decode(AppSettings.self, from: data)
+        settings = AppModel.normalize(decoded)
     }
 
     private func writeToDisk() {
@@ -200,6 +218,35 @@ final class AppModel: ObservableObject {
 
     func openAccessibilitySettings() {
         if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
+            NSWorkspace.shared.open(url)
+        }
+    }
+
+    // MARK: - Launch at login
+
+    func refreshLaunchAtLogin() {
+        let active = LaunchAtLogin.isActive
+        if launchAtLoginActive != active {
+            launchAtLoginActive = active
+        }
+        let needsApproval = LaunchAtLogin.needsApproval
+        if launchAtLoginNeedsApproval != needsApproval {
+            launchAtLoginNeedsApproval = needsApproval
+        }
+    }
+
+    func setLaunchAtLogin(_ enabled: Bool) {
+        do {
+            try LaunchAtLogin.setEnabled(enabled)
+            launchAtLoginError = nil
+        } catch {
+            launchAtLoginError = error.localizedDescription
+        }
+        refreshLaunchAtLogin()
+    }
+
+    func openLoginItemsSettings() {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.LoginItems-Settings.extension") {
             NSWorkspace.shared.open(url)
         }
     }

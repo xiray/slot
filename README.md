@@ -15,15 +15,19 @@ Slot 是一个 macOS 菜单栏小工具：按下全局快捷键呼出面板，�
   - 数字键直接填入（不超过 10 个格子时；3×3 对应小键盘排列）
   - `Space` / `Return` 填入当前高亮，`Esc` 隐藏面板
 - **面板格子**：浅色圆形按钮 + 深色图标，悬浮/选中时高亮
+- **多行文字**：格子文字支持换行，选中后原样填入
 - **应用预设**：根据当前使用的应用自动匹配专属预设；没有匹配时使用全局预设
 - **平滑动效**：面板显示/隐藏时带缩放与渐隐动画，选中/悬停格子有高亮标记
 - **中英文界面**：可在首次启动的新手引导（以及设置页）中随时切换中文 / English
+- **开机自动启动**：可在「权限与使用」中开启，登录 macOS 后自动启动
+- **设置备份**：把全部设置导出为 JSON 文件，或导入 JSON 恢复
 - **设置页**
   - 布局与配色（格子背景、图标颜色、高亮色）
   - 面板大小滑块（60%–150%，默认 100%）
-  - 每个格子的图标（SF Symbols 或 Emoji）和填入文字
+  - 每个格子的图标（SF Symbols 或 Emoji）和填入文字（支持多行，可插入换行）
   - 为任意已安装应用添加独立预设
   - 录制与重置快捷键
+  - 开机自动启动开关、设置导出 / 导入
 - **新手引导**：首次启动显示左右翻页式引导，可跳过，也可从菜单栏的「新手引导」重新打开
 
 ## 安装与运行
@@ -80,10 +84,14 @@ Sources/Slot/
   AppDelegate.swift         菜单栏、窗口、主菜单、生命周期
   AppModel.swift            设置模型、持久化、预设匹配、权限状态
   Models.swift              布局/配色/快捷键/预设数据模型与布局几何
+  Localization.swift        中英文文案
+  LaunchAtLogin.swift       开机自动启动（SMAppService）
+  SettingsTransfer.swift    设置导出 / 导入面板
   HotKeyManager.swift       全局快捷键事件监听
   PanelController.swift     面板显示、动画、键盘与鼠标交互
   PanelView.swift           面板 SwiftUI 界面
   SettingsView.swift        设置页四个标签页
+  SlotTextEditor.swift      格子文字的多行编辑器
   OnboardingView.swift      新手引导
   AppPickerView.swift       应用选择器
   PasteService.swift        剪贴板与自动粘贴

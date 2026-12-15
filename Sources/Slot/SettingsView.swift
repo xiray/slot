@@ -525,7 +525,7 @@ struct PresetsSettingsView: View {
                 selectedPresetID = model.globalPresetID
             }
         }
-        .onChange(of: model.settings.presets.count) { _ in
+        .onChange(of: model.settings.presets) { _ in
             if let id = selectedPresetID, model.presetIndex(id: id) == nil {
                 selectedPresetID = model.globalPresetID
                 selectedSlot = 0
@@ -675,6 +675,7 @@ struct PresetEditorView: View {
     let onDelete: () -> Void
 
     @State private var showDeleteConfirm = false
+    @StateObject private var textEditorController = SlotTextEditorController()
 
     private static let symbolSuggestions: [String] = [
         "hand.thumbsup.fill", "checkmark.circle.fill", "heart.fill", "clock.fill",
@@ -701,6 +702,12 @@ struct PresetEditorView: View {
 
     private var safeSlot: Int {
         min(max(selectedSlot, 0), max(slotCount - 1, 0))
+    }
+
+    private var lineCount: Int {
+        let text = readSlot().text
+        guard !text.isEmpty else { return 0 }
+        return text.components(separatedBy: "\n").count
     }
 
     private func readSlot() -> SlotContent {
@@ -903,9 +910,8 @@ struct PresetEditorView: View {
                 Text(L("填入的文字"))
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(.secondary)
-                TextEditor(text: textBinding)
-                    .font(.system(size: 13))
-                    .frame(minHeight: 88, maxHeight: 120)
+                SlotTextEditor(text: textBinding, controller: textEditorController)
+                    .frame(minHeight: 96, maxHeight: 132)
                     .padding(6)
                     .background(
                         RoundedRectangle(cornerRadius: 8, style: .continuous)
@@ -915,11 +921,23 @@ struct PresetEditorView: View {
                         RoundedRectangle(cornerRadius: 8, style: .continuous)
                             .stroke(Color.primary.opacity(0.12), lineWidth: 1)
                     )
-                HStack {
-                    Text(Lf("%d 字", slot.text.count))
+                Text(L("支持多行文字：按 Return 换行，也可以把光标移到需要的位置后点「插入换行」。"))
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 10) {
+                    Text(Lf("%d 字 · %d 行", slot.text.count, lineCount))
                         .font(.system(size: 10))
                         .foregroundStyle(.secondary)
                     Spacer()
+                    Button {
+                        textEditorController.insertNewline()
+                    } label: {
+                        Label(L("插入换行"), systemImage: "return")
+                            .font(.system(size: 11))
+                    }
+                    .buttonStyle(.borderless)
+                    .disabled(slot.text.isEmpty)
                     Button(L("清空文字")) {
                         var updated = readSlot()
                         updated.text = ""
@@ -1258,11 +1276,111 @@ struct PermissionSettingsView: View {
 
                 LanguageChooser(model: model)
                 permissionCard
+                launchAtLoginCard
+                backupCard
                 usageCard
             }
             .padding(28)
             .frame(maxWidth: 720, alignment: .leading)
         }
+    }
+
+    private var launchAtLoginCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 10) {
+                Image(systemName: "power")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(Color.accentColor)
+                    .frame(width: 28, height: 28)
+                    .background(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(Color.accentColor.opacity(0.12))
+                    )
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(L("开机自动启动"))
+                        .font(.system(size: 15, weight: .bold))
+                    Text(L("登录 macOS 后自动启动 Slot"))
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Toggle("", isOn: Binding(
+                    get: { model.launchAtLoginActive },
+                    set: { model.setLaunchAtLogin($0) }
+                ))
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .accessibilityLabel(L("开机自动启动"))
+            }
+
+            Text(L("需要把 Slot.app 放在「应用程序」文件夹。若移动了应用，请重新开启。"))
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            if model.launchAtLoginNeedsApproval {
+                HStack(spacing: 8) {
+                    Text(L("已注册，但还需要你在系统设置的「登录项」中允许 Slot。"))
+                        .font(.system(size: 11))
+                        .foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer()
+                    Button(L("打开登录项设置")) {
+                        model.openLoginItemsSettings()
+                    }
+                    .buttonStyle(.borderless)
+                    .font(.system(size: 11))
+                }
+            }
+
+            if let error = model.launchAtLoginError {
+                Text(Lf("无法更新开机启动设置：%@", error))
+                    .font(.system(size: 11))
+                    .foregroundStyle(.red)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(22)
+        .background(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(Color(nsColor: .controlBackgroundColor).opacity(0.5))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .stroke(Color.primary.opacity(0.06), lineWidth: 1)
+        )
+        .onAppear { model.refreshLaunchAtLogin() }
+    }
+
+    private var backupCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(L("设置备份"))
+                .font(.system(size: 15, weight: .bold))
+            Text(L("所有设置都保存在本机。可以导出为 JSON 文件备份，也可以从备份文件恢复。"))
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 10) {
+                Button(L("导出设置…")) {
+                    SettingsTransfer.export(from: model)
+                }
+                .buttonStyle(.bordered)
+                Button(L("导入设置…")) {
+                    SettingsTransfer.importSettings(into: model)
+                }
+                .buttonStyle(.bordered)
+                Spacer()
+            }
+        }
+        .padding(22)
+        .background(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(Color(nsColor: .controlBackgroundColor).opacity(0.5))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .stroke(Color.primary.opacity(0.06), lineWidth: 1)
+        )
     }
 
     private var permissionCard: some View {
