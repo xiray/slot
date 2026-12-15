@@ -4,15 +4,23 @@ struct PanelView: View {
     @ObservedObject var model: AppModel
     let onSelect: (Int) -> Void
     let onHover: (Int) -> Void
+    let onSelectFolderItem: (Int, Int) -> Void
+    let onHoverFolderItem: (Int, Int) -> Void
     let onDismiss: () -> Void
 
     var body: some View {
         let geometry = LayoutEngine.geometry(for: model.settings)
-        let windowSize = PanelMetrics.windowSize(for: geometry)
+        let rootSize = PanelMetrics.windowSize(for: geometry)
         let preset = model.activePreset ?? model.globalPreset
         let settings = model.settings
+        let folderIndex: Int? = model.expandedFolderIndex.flatMap { index in
+            guard preset.slots.indices.contains(index), preset.slots[index].isFolder else { return nil }
+            return index
+        }
+        let popupSize = folderIndex == nil ? nil : PanelMetrics.folderPopupSize(for: settings)
+        let contentSize = PanelMetrics.panelSize(root: rootSize, folderPopup: popupSize)
 
-        ZStack {
+        ZStack(alignment: .topLeading) {
             Color.clear
                 .contentShape(Rectangle())
                 .onTapGesture { onDismiss() }
@@ -25,7 +33,9 @@ struct PanelView: View {
                     }()
                     PanelSlotView(
                         content: slot,
-                        selected: model.selectedIndex == index,
+                        selected: model.selectedIndex == index
+                            && (model.selectedFolderItemIndex == nil || folderIndex == index),
+                        expanded: folderIndex == index,
                         cellSize: geometry.cellSize,
                         settings: settings,
                         onHover: { onHover(index) },
@@ -33,17 +43,37 @@ struct PanelView: View {
                     )
                     .position(geometry.centers[index])
                 }
-
             }
             .frame(width: geometry.areaSize.width, height: geometry.areaSize.height)
+            .position(x: rootSize.width / 2, y: rootSize.height / 2)
+
+            if let folderIndex, let popupSize, let folder = preset.slots[safe: folderIndex] {
+                let folderGeometry = LayoutEngine.folderGeometry(for: settings)
+                FolderPopupView(
+                    folder: folder,
+                    geometry: folderGeometry,
+                    settings: settings,
+                    selectedItemIndex: model.selectedFolderItemIndex,
+                    popupSize: popupSize,
+                    onHoverItem: { onHoverFolderItem(folderIndex, $0) },
+                    onSelectItem: { onSelectFolderItem(folderIndex, $0) }
+                )
+                .position(
+                    x: rootSize.width + PanelMetrics.folderGap + popupSize.width / 2,
+                    y: contentSize.height / 2
+                )
+                .transition(.opacity.combined(with: .scale(scale: 0.94, anchor: .leading)))
+            }
         }
-        .frame(width: windowSize.width, height: windowSize.height)
+        .frame(width: contentSize.width, height: contentSize.height, alignment: .topLeading)
+        .animation(.spring(response: 0.24, dampingFraction: 0.84), value: folderIndex)
     }
 }
 
 struct PanelSlotView: View {
     let content: SlotContent
     let selected: Bool
+    var expanded: Bool = false
     let cellSize: CGFloat
     let settings: AppSettings
     let onHover: () -> Void
@@ -55,10 +85,16 @@ struct PanelSlotView: View {
         let highlight = settings.highlightColor.color
         let textColor = settings.textColor.color
         let slotColor = settings.slotColor.color
+        let hasLabel = !content.trimmedLabel.isEmpty
 
         ZStack {
             Circle()
                 .fill(slotColor)
+            if content.isFolder {
+                Circle()
+                    .stroke(textColor.opacity(0.24), lineWidth: 1.1)
+                    .padding(4)
+            }
             Circle()
                 .stroke(
                     selected ? highlight : Color.white.opacity(0.55),
@@ -69,7 +105,36 @@ struct PanelSlotView: View {
                     .fill(highlight.opacity(0.10))
             }
 
-            SlotIconView(icon: content.icon, size: cellSize * 0.42, color: textColor)
+            if hasLabel {
+                SlotIconView(icon: content.icon, size: cellSize * 0.33, color: textColor)
+                    .offset(y: -cellSize * 0.13)
+                Text(content.trimmedLabel)
+                    .font(.system(size: cellSize * 0.175, weight: .semibold, design: .rounded))
+                    .foregroundStyle(textColor)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.55)
+                    .truncationMode(.tail)
+                    .frame(width: cellSize * 0.76)
+                    .offset(y: cellSize * 0.25)
+            } else {
+                SlotIconView(icon: content.icon, size: cellSize * 0.42, color: textColor)
+            }
+
+            if content.isFolder {
+                Image(systemName: expanded ? "chevron.up" : "chevron.down")
+                    .font(.system(size: cellSize * 0.125, weight: .heavy))
+                    .foregroundStyle(expanded ? Color.white : textColor)
+                    .frame(width: cellSize * 0.27, height: cellSize * 0.27)
+                    .background(
+                        Circle()
+                            .fill(expanded ? highlight : slotColor)
+                    )
+                    .overlay(
+                        Circle()
+                            .stroke(expanded ? Color.white.opacity(0.7) : Color.white.opacity(0.65), lineWidth: 1)
+                    )
+                    .offset(x: cellSize * 0.31, y: -cellSize * 0.31)
+            }
         }
         .frame(width: cellSize, height: cellSize)
         .scaleEffect(selected ? 1.07 : (isHovering ? 1.04 : 1.0))
@@ -91,5 +156,76 @@ struct PanelSlotView: View {
         }
         .animation(.spring(response: 0.26, dampingFraction: 0.78), value: selected)
         .animation(.easeOut(duration: 0.12), value: isHovering)
+        .accessibilityLabel(accessibilityLabel)
+    }
+
+    private var accessibilityLabel: String {
+        let title = content.trimmedLabel
+        if content.isFolder {
+            return title.isEmpty ? L("文件夹") : title
+        }
+        return title.isEmpty ? content.trimmedText : title
+    }
+}
+
+struct FolderPopupView: View {
+    let folder: SlotContent
+    let geometry: LayoutGeometry
+    let settings: AppSettings
+    let selectedItemIndex: Int?
+    let popupSize: CGSize
+    let onHoverItem: (Int) -> Void
+    let onSelectItem: (Int) -> Void
+
+    var body: some View {
+        let items = folder.folderItems ?? []
+        let textColor = settings.textColor.color
+        let highlight = settings.highlightColor.color
+
+        VStack(alignment: .leading, spacing: PanelMetrics.folderHeaderSpacing) {
+            HStack(spacing: 6) {
+                Image(systemName: "folder.fill")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(highlight)
+                Text(folder.trimmedLabel.isEmpty ? L("文件夹") : folder.trimmedLabel)
+                    .font(.system(size: 11, weight: .bold, design: .rounded))
+                    .foregroundStyle(textColor)
+                    .lineLimit(1)
+                Spacer(minLength: 4)
+                Text(L("→ / ↩ 进入 · Esc 返回"))
+                    .font(.system(size: 8.5, weight: .medium))
+                    .foregroundStyle(textColor.opacity(0.56))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+            }
+            .frame(height: PanelMetrics.folderHeaderHeight)
+
+            ZStack {
+                ForEach(geometry.centers.indices, id: \.self) { index in
+                    let item = items[safe: index] ?? SlotContent(icon: "square.dashed", text: "")
+                    PanelSlotView(
+                        content: item,
+                        selected: selectedItemIndex == index,
+                        cellSize: geometry.cellSize,
+                        settings: settings,
+                        onHover: { onHoverItem(index) },
+                        onTap: { onSelectItem(index) }
+                    )
+                    .position(geometry.centers[index])
+                }
+            }
+            .frame(width: geometry.areaSize.width, height: geometry.areaSize.height)
+        }
+        .padding(PanelMetrics.folderPadding)
+        .frame(width: popupSize.width, height: popupSize.height, alignment: .topLeading)
+        .background(
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .fill(settings.slotColor.color.opacity(0.98))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .stroke(highlight.opacity(0.55), lineWidth: 1.2)
+        )
+        .shadow(color: .black.opacity(0.24), radius: 18, x: 0, y: 8)
     }
 }

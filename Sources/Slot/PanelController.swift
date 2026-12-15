@@ -14,6 +14,9 @@ final class PanelController: NSObject {
     private(set) var isShown = false
     private var animationGeneration = 0
     private var previousApp: NSRunningApplication?
+    /// Top-left anchored origin of the root panel. The expanded folder extends
+    /// to the right and downward without moving the root grid.
+    private var baseOrigin: NSPoint = .zero
 
     private var keyMonitor: Any?
     private var mouseMonitor: Any?
@@ -44,7 +47,13 @@ final class PanelController: NSObject {
         let rootView = PanelView(
             model: model,
             onSelect: { [weak self] index in self?.activate(index: index) },
-            onHover: { [weak self] index in self?.hover(index: index) },
+            onHover: { [weak self] index in self?.hoverRoot(index: index) },
+            onSelectFolderItem: { [weak self] folderIndex, itemIndex in
+                self?.activateFolderItem(folderIndex: folderIndex, itemIndex: itemIndex)
+            },
+            onHoverFolderItem: { [weak self] folderIndex, itemIndex in
+                self?.hoverFolderItem(folderIndex: folderIndex, itemIndex: itemIndex)
+            },
             onDismiss: { [weak self] in self?.hide() }
         )
         window.contentView = NSHostingView(rootView: rootView)
@@ -71,6 +80,8 @@ final class PanelController: NSObject {
 
         let geometry = LayoutEngine.geometry(for: model.settings)
         model.selectedIndex = geometry.defaultSelectedIndex()
+        model.expandedFolderIndex = nil
+        model.selectedFolderItemIndex = nil
 
         let size = PanelMetrics.windowSize(for: geometry)
         let screen = screenForMouse()
@@ -79,6 +90,7 @@ final class PanelController: NSObject {
             x: round(visible.midX - size.width / 2),
             y: round(visible.midY - size.height / 2)
         )
+        baseOrigin = origin
         window.setFrame(NSRect(origin: origin, size: size), display: false)
         if let contentView = window.contentView {
             contentView.layoutSubtreeIfNeeded()
@@ -152,16 +164,74 @@ final class PanelController: NSObject {
             self.window.alphaValue = 1
             self.window.contentView?.layer?.removeAllAnimations()
             self.window.contentView?.layer?.transform = CATransform3DIdentity
+            self.model.expandedFolderIndex = nil
+            self.model.selectedFolderItemIndex = nil
             completion?()
         }
     }
 
     // MARK: - Selection
 
-    private func hover(index: Int) {
+    private func hoverRoot(index: Int) {
         guard isShown else { return }
-        if model.selectedIndex != index {
-            model.selectedIndex = index
+        applyRootSelection(index, resetFolderItemOnSameFolder: true)
+    }
+
+    private func hoverFolderItem(folderIndex: Int, itemIndex: Int) {
+        guard isShown else { return }
+        let preset = model.activePreset ?? model.globalPreset
+        guard preset.slots[safe: folderIndex]?.isFolder == true else { return }
+        guard (preset.slots[safe: folderIndex]?.folderItems?.indices.contains(itemIndex)) == true else { return }
+        let needsResize = model.expandedFolderIndex != folderIndex
+        model.selectedIndex = folderIndex
+        model.expandedFolderIndex = folderIndex
+        model.selectedFolderItemIndex = itemIndex
+        if needsResize {
+            updateWindowFrame(animated: true)
+        }
+    }
+
+    /// Keep root focus on `index` while always expanding folders and collapsing
+    /// the previous folder when a regular slot becomes selected.
+    private func applyRootSelection(_ index: Int, resetFolderItemOnSameFolder: Bool) {
+        let preset = model.activePreset ?? model.globalPreset
+        guard preset.slots.indices.contains(index) else { return }
+        let isFolder = preset.slots[index].isFolder
+        let geometry = LayoutEngine.geometry(for: model.settings)
+        guard geometry.centers.indices.contains(index) else { return }
+
+        let previousIndex = model.selectedIndex
+        let previousExpanded = model.expandedFolderIndex
+        let previousItem = model.selectedFolderItemIndex
+        model.selectedIndex = index
+        if isFolder {
+            model.expandedFolderIndex = index
+            if previousIndex != index || previousExpanded != index || resetFolderItemOnSameFolder {
+                model.selectedFolderItemIndex = nil
+            }
+        } else {
+            model.expandedFolderIndex = nil
+            model.selectedFolderItemIndex = nil
+        }
+
+        if previousIndex != model.selectedIndex
+            || previousExpanded != model.expandedFolderIndex
+            || previousItem != model.selectedFolderItemIndex {
+            updateWindowFrame(animated: true)
+        }
+    }
+
+    private func enterFolder(index: Int, focusFirstItem: Bool) {
+        let preset = model.activePreset ?? model.globalPreset
+        guard preset.slots[index].isFolder else { return }
+        let previousExpanded = model.expandedFolderIndex
+        let previousItem = model.selectedFolderItemIndex
+        model.selectedIndex = index
+        model.expandedFolderIndex = index
+        let itemCount = preset.slots[index].folderItems?.count ?? 0
+        model.selectedFolderItemIndex = focusFirstItem && itemCount > 0 ? 0 : nil
+        if previousExpanded != model.expandedFolderIndex || previousItem != model.selectedFolderItemIndex {
+            updateWindowFrame(animated: true)
         }
     }
 
@@ -170,16 +240,38 @@ final class PanelController: NSObject {
             hide()
             return
         }
-        activate(index: model.selectedIndex)
+        if let folderIndex = model.expandedFolderIndex,
+           model.selectedIndex == folderIndex,
+           let itemIndex = model.selectedFolderItemIndex {
+            activateFolderItem(folderIndex: folderIndex, itemIndex: itemIndex)
+        } else {
+            activate(index: model.selectedIndex)
+        }
     }
 
+    /// Activating a top-level folder opens it; an ordinary slot inserts text.
     private func activate(index: Int) {
         guard isShown else { return }
         let geometry = LayoutEngine.geometry(for: model.settings)
         guard geometry.centers.indices.contains(index) else { return }
         let preset = model.activePreset ?? model.globalPreset
         guard index < preset.slots.count else { return }
-        let text = preset.slots[index].text
+        if preset.slots[index].isFolder {
+            enterFolder(index: index, focusFirstItem: true)
+            return
+        }
+        insertText(preset.slots[index].text)
+    }
+
+    private func activateFolderItem(folderIndex: Int, itemIndex: Int) {
+        guard isShown else { return }
+        let preset = model.activePreset ?? model.globalPreset
+        guard let folder = preset.slots[safe: folderIndex], folder.isFolder,
+              let item = folder.folderItems?[safe: itemIndex] else { return }
+        insertText(item.text)
+    }
+
+    private func insertText(_ text: String) {
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             hide {
                 Toast.shared.show(L("这个格子还没有设置文字"))
@@ -199,23 +291,63 @@ final class PanelController: NSObject {
         }
     }
 
-    private func moveSelection(angleDegrees: Double) {
+    private func moveRootSelection(angleDegrees: Double) {
         let geometry = LayoutEngine.geometry(for: model.settings)
         guard !geometry.centers.isEmpty else { return }
         guard geometry.centers.count > 1 else {
-            model.selectedIndex = 0
+            applyRootSelection(0, resetFolderItemOnSameFolder: false)
             return
         }
         guard geometry.centers.indices.contains(model.selectedIndex) else {
-            model.selectedIndex = 0
+            applyRootSelection(0, resetFolderItemOnSameFolder: false)
             return
         }
-        let current = geometry.centers[model.selectedIndex]
+        let bestIndex = nearestIndex(
+            from: model.selectedIndex,
+            in: geometry.centers,
+            angleDegrees: angleDegrees
+        )
+        if bestIndex != model.selectedIndex {
+            applyRootSelection(bestIndex, resetFolderItemOnSameFolder: false)
+        }
+    }
+
+    private func moveFolderItemSelection(angleDegrees: Double) {
+        let preset = model.activePreset ?? model.globalPreset
+        guard let folderIndex = model.expandedFolderIndex,
+              let folder = preset.slots[safe: folderIndex], folder.isFolder else { return }
+        let itemCount = min(folder.folderItems?.count ?? 0, SlotContent.folderCapacity)
+        guard itemCount > 0 else { return }
+        let geometry = LayoutEngine.folderGeometry(for: model.settings)
+        let current = model.selectedFolderItemIndex ?? 0
+        guard geometry.centers.indices.contains(current) else {
+            model.selectedFolderItemIndex = 0
+            return
+        }
+
+        if angleDegrees == 180, current % LayoutEngine.folderColumns == 0 {
+            // Left from the first column returns focus to the parent folder.
+            model.selectedFolderItemIndex = nil
+            return
+        }
+
+        let bestIndex = nearestIndex(
+            from: current,
+            in: geometry.centers,
+            angleDegrees: angleDegrees
+        )
+        guard bestIndex != current, bestIndex < itemCount else { return }
+        model.selectedFolderItemIndex = bestIndex
+    }
+
+    private func nearestIndex(from currentIndex: Int, in centers: [CGPoint], angleDegrees: Double) -> Int {
+        guard centers.indices.contains(currentIndex) else { return currentIndex }
+        let current = centers[currentIndex]
         let targetAngle = angleDegrees * Double.pi / 180.0
-        var bestIndex = model.selectedIndex
+        var bestIndex = currentIndex
         var bestScore = Double.greatestFiniteMagnitude
 
-        for (index, point) in geometry.centers.enumerated() where index != model.selectedIndex {
+        for (index, point) in centers.enumerated() where index != currentIndex {
             let dx = Double(point.x - current.x)
             let dy = Double(point.y - current.y)
             let distance = hypot(dx, dy)
@@ -229,10 +361,7 @@ final class PanelController: NSObject {
                 bestIndex = index
             }
         }
-
-        if bestIndex != model.selectedIndex {
-            model.selectedIndex = bestIndex
-        }
+        return bestIndex
     }
 
     // MARK: - Keyboard
@@ -242,37 +371,65 @@ final class PanelController: NSObject {
 
         switch event.keyCode {
         case 53: // Esc
-            hide()
+            if model.selectedFolderItemIndex != nil {
+                model.selectedFolderItemIndex = nil
+            } else if model.expandedFolderIndex != nil {
+                model.expandedFolderIndex = nil
+                model.selectedFolderItemIndex = nil
+                updateWindowFrame(animated: true)
+            } else {
+                hide()
+            }
             return true
         case 36, 76, 49: // Return, Enter, Space
             guard modifiersAllowed else { return false }
             activateSelected()
             return true
-        case 123: // Left
-            guard modifiersAllowed else { return false }
-            moveSelection(angleDegrees: 180)
-            return true
         case 124: // Right
             guard modifiersAllowed else { return false }
-            moveSelection(angleDegrees: 0)
+            handleRightArrow()
             return true
-        case 125: // Down
+        case 123, 125, 126: // Left, Down, Up
             guard modifiersAllowed else { return false }
-            moveSelection(angleDegrees: 90)
-            return true
-        case 126: // Up
-            guard modifiersAllowed else { return false }
-            moveSelection(angleDegrees: -90)
+            let angle: Double
+            switch event.keyCode {
+            case 123: angle = 180
+            case 125: angle = 90
+            default: angle = -90
+            }
+            if model.selectedFolderItemIndex != nil {
+                moveFolderItemSelection(angleDegrees: angle)
+            } else {
+                moveRootSelection(angleDegrees: angle)
+            }
             return true
         default:
             guard modifiersAllowed else { return false }
             guard let key = Self.digitKey(for: event.keyCode) else { return false }
+            guard model.selectedFolderItemIndex == nil else { return false }
             let geometry = LayoutEngine.geometry(for: model.settings)
             if let index = geometry.numberKeys.firstIndex(where: { $0 == key }) {
                 activate(index: index)
                 return true
             }
             return false
+        }
+    }
+
+    private func handleRightArrow() {
+        if let folderIndex = model.expandedFolderIndex,
+           model.selectedIndex == folderIndex,
+           model.selectedFolderItemIndex == nil {
+            let preset = model.activePreset ?? model.globalPreset
+            if preset.slots[safe: folderIndex]?.isFolder == true {
+                enterFolder(index: folderIndex, focusFirstItem: true)
+            }
+            return
+        }
+        if model.selectedFolderItemIndex != nil {
+            moveFolderItemSelection(angleDegrees: 0)
+        } else {
+            moveRootSelection(angleDegrees: 0)
         }
     }
 
@@ -293,6 +450,32 @@ final class PanelController: NSObject {
     }
 
     // MARK: - Monitors & helpers
+
+    private func updateWindowFrame(animated: Bool) {
+        guard isShown else { return }
+        let geometry = LayoutEngine.geometry(for: model.settings)
+        let rootSize = PanelMetrics.windowSize(for: geometry)
+        let preset = model.activePreset ?? model.globalPreset
+        let hasOpenFolder = model.expandedFolderIndex.flatMap { preset.slots[safe: $0] }?.isFolder == true
+        let popupSize = hasOpenFolder ? PanelMetrics.folderPopupSize(for: model.settings) : nil
+        let contentSize = PanelMetrics.panelSize(root: rootSize, folderPopup: popupSize)
+        let frame = NSRect(
+            x: baseOrigin.x,
+            y: baseOrigin.y + rootSize.height - contentSize.height,
+            width: contentSize.width,
+            height: contentSize.height
+        )
+        guard !window.frame.equalTo(frame) else { return }
+        if animated, window.isVisible {
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0.18
+                context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                window.animator().setFrame(frame, display: true)
+            }
+        } else {
+            window.setFrame(frame, display: true)
+        }
+    }
 
     private func installMonitors() {
         removeMonitors()

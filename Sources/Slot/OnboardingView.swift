@@ -366,7 +366,7 @@ struct OnboardingView: View {
                 Text(L("两种布局，随心切换"))
                     .font(.system(size: 24, weight: .bold))
                     .foregroundStyle(.white)
-                Text(L("在设置页中随时调整布局、配色和每个格子的内容。"))
+                Text(L("在设置页中随时调整布局、配色和每个格子的内容；还可以添加图标文字，并把格子设为单层文件夹。"))
                     .font(.system(size: 12))
                     .foregroundStyle(Color.white.opacity(0.52))
             }
@@ -547,7 +547,7 @@ struct OnboardingView: View {
                     .foregroundStyle(Color.white.opacity(0.6))
             }
 
-            Text(L("你可以在设置中调整布局、配色、每个应用的预设和快捷键。"))
+            Text(L("你可以在设置中调整布局、配色、图标文字、文件夹、每个应用的预设和快捷键。"))
                 .font(.system(size: 12))
                 .foregroundStyle(Color.white.opacity(0.48))
                 .multilineTextAlignment(.center)

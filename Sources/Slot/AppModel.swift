@@ -11,6 +11,11 @@ final class AppModel: ObservableObject {
         }
     }
     @Published var selectedIndex: Int = 0
+    /// Top-level slot index of the folder currently open in the panel.
+    @Published var expandedFolderIndex: Int?
+    /// Keyboard/hover selection inside the expanded folder; `nil` means focus
+    /// is still on the top-level folder slot.
+    @Published var selectedFolderItemIndex: Int?
     @Published var activePreset: AppPreset?
     @Published var accessibilityTrusted: Bool = AXIsProcessTrusted()
     @Published var isRecordingShortcut: Bool = false
@@ -36,7 +41,15 @@ final class AppModel: ObservableObject {
         let supportDirectory = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Application Support")
         let directory = supportDirectory.appendingPathComponent("Slot", isDirectory: true)
+        #if DEBUG
+        if let overridePath = ProcessInfo.processInfo.environment["SLOT_SETTINGS_PATH"], !overridePath.isEmpty {
+            self.storeURL = URL(fileURLWithPath: overridePath)
+        } else {
+            self.storeURL = directory.appendingPathComponent("settings.json")
+        }
+        #else
         self.storeURL = directory.appendingPathComponent("settings.json")
+        #endif
 
         var loaded: AppSettings
         if let data = try? Data(contentsOf: storeURL),
@@ -57,6 +70,7 @@ final class AppModel: ObservableObject {
             settings.presets.insert(AppSettings.defaultGlobalPreset(language: settings.language), at: 0)
         }
         for index in settings.presets.indices {
+            settings.presets[index].slots = settings.presets[index].slots.map { $0.normalized() }
             while settings.presets[index].slots.count < LayoutEngine.maxSlotCount {
                 settings.presets[index].slots.append(SlotContent(icon: "square.dashed", text: ""))
             }

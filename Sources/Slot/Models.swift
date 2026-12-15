@@ -60,10 +60,46 @@ struct RGBA: Codable, Equatable {
 struct SlotContent: Codable, Equatable {
     var icon: String
     var text: String
+    /// Optional short caption shown on the icon in the panel.
+    var label: String
+    /// A non-nil array marks this slot as a folder. Folders are only allowed at
+    /// the top level and hold up to `folderCapacity` ordinary slots.
+    var folderItems: [SlotContent]?
 
-    init(icon: String = "circle.fill", text: String = "") {
+    static let folderCapacity = 16
+
+    init(
+        icon: String = "circle.fill",
+        text: String = "",
+        label: String = "",
+        folderItems: [SlotContent]? = nil
+    ) {
         self.icon = icon
         self.text = text
+        self.label = label
+        self.folderItems = folderItems
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case icon, text, label, folderItems
+    }
+
+    /// Custom decoding keeps settings written by versions before icon labels
+    /// and folders existed valid, and strips any nested folders from imports.
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.icon = try container.decodeIfPresent(String.self, forKey: .icon) ?? "circle.fill"
+        self.text = try container.decodeIfPresent(String.self, forKey: .text) ?? ""
+        self.label = try container.decodeIfPresent(String.self, forKey: .label) ?? ""
+        if let items = try container.decodeIfPresent([SlotContent].self, forKey: .folderItems) {
+            self.folderItems = Array(items.prefix(SlotContent.folderCapacity)).map { item in
+                var child = item
+                child.folderItems = nil
+                return child
+            }
+        } else {
+            self.folderItems = nil
+        }
     }
 
     var trimmedIcon: String {
@@ -72,6 +108,30 @@ struct SlotContent: Codable, Equatable {
 
     var trimmedText: String {
         text.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    var trimmedLabel: String {
+        label.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    var isFolder: Bool { folderItems != nil }
+
+    /// A normalized copy that can safely be used at the top level of a preset.
+    /// Folder children never become folders themselves.
+    func normalized() -> SlotContent {
+        var copy = self
+        if let items = folderItems {
+            var normalizedItems = Array(items.prefix(SlotContent.folderCapacity)).map { item in
+                var child = item
+                child.folderItems = nil
+                return child
+            }
+            while normalizedItems.count < SlotContent.folderCapacity {
+                normalizedItems.append(SlotContent(icon: "square.dashed", text: ""))
+            }
+            copy.folderItems = normalizedItems
+        }
+        return copy
     }
 
     var iconIsEmoji: Bool {
@@ -338,6 +398,9 @@ enum LayoutEngine {
     static let maxSlotCount = 16
     static let panelCellSize: CGFloat = 56
     static let panelGap: CGFloat = 9
+    static let folderColumns = 4
+    static let folderCellSize: CGFloat = 42
+    static let folderGap: CGFloat = 8
 
     static let panelScaleRange: ClosedRange<Double> = 0.6...1.5
 
@@ -351,6 +414,19 @@ enum LayoutEngine {
             circleCount: settings.circleCount,
             cellSize: resolvedCell,
             gap: resolvedGap
+        )
+    }
+
+    /// The expanded folder is always a flat 4×4 grid. Folders cannot contain
+    /// other folders, so one geometry is enough for every expanded folder.
+    static func folderGeometry(for settings: AppSettings) -> LayoutGeometry {
+        let scale = CGFloat(min(max(settings.panelScale, panelScaleRange.lowerBound), panelScaleRange.upperBound))
+        return geometry(
+            shape: .rectangle,
+            rectSize: folderColumns,
+            circleCount: 0,
+            cellSize: folderCellSize * scale,
+            gap: folderGap * scale
         )
     }
 
@@ -481,9 +557,29 @@ enum LayoutEngine {
 
 enum PanelMetrics {
     static let shadowPadding: CGFloat = 22
+    static let folderGap: CGFloat = 16
+    static let folderPadding: CGFloat = 14
+    static let folderHeaderHeight: CGFloat = 26
+    static let folderHeaderSpacing: CGFloat = 6
 
     static func windowSize(for geometry: LayoutGeometry) -> CGSize {
         let padding = max(shadowPadding, geometry.cellSize * 0.40)
         return CGSize(width: geometry.areaSize.width + padding * 2, height: geometry.areaSize.height + padding * 2)
+    }
+
+    static func folderPopupSize(for settings: AppSettings) -> CGSize {
+        let area = LayoutEngine.folderGeometry(for: settings).areaSize
+        return CGSize(
+            width: area.width + folderPadding * 2,
+            height: area.height + folderPadding * 2 + folderHeaderHeight + folderHeaderSpacing
+        )
+    }
+
+    static func panelSize(root: CGSize, folderPopup: CGSize?) -> CGSize {
+        guard let folderPopup else { return root }
+        return CGSize(
+            width: root.width + folderGap + folderPopup.width,
+            height: max(root.height, folderPopup.height)
+        )
     }
 }

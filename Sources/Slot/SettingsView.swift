@@ -437,50 +437,31 @@ struct SettingsLayoutPreview: View {
     let preset: AppPreset
     @Binding var selectedSlot: Int
     var interactive: Bool = true
+    var onRootPick: ((Int) -> Void)? = nil
     var cellSize: CGFloat = 44
     var gap: CGFloat = 8
 
     var body: some View {
         let geometry = LayoutEngine.geometry(for: settings, cellSize: cellSize, gap: gap)
-        let highlight = settings.highlightColor.color
 
         ZStack {
             ForEach(geometry.centers.indices, id: \.self) { index in
                 let content = index < preset.slots.count ? preset.slots[index] : SlotContent()
                 let selected = interactive && selectedSlot == index
 
-                ZStack {
-                    Circle()
-                        .fill(settings.slotColor.color)
-                    Circle()
-                        .stroke(
-                            selected ? highlight : Color.white.opacity(0.55),
-                            lineWidth: selected ? 2.5 : 1
-                        )
-                    if selected {
-                        Circle()
-                            .fill(highlight.opacity(0.10))
+                PanelSlotView(
+                    content: content,
+                    selected: selected,
+                    cellSize: cellSize,
+                    settings: settings,
+                    onHover: {},
+                    onTap: {
+                        if interactive {
+                            selectedSlot = index
+                            onRootPick?(index)
+                        }
                     }
-                    SlotIconView(
-                        icon: content.icon,
-                        size: 16,
-                        color: settings.textColor.color
-                    )
-                }
-                .frame(width: cellSize, height: cellSize)
-                .scaleEffect(selected ? 1.06 : 1.0)
-                .shadow(
-                    color: selected ? highlight.opacity(0.50) : Color.black.opacity(0.24),
-                    radius: selected ? 8 : 4,
-                    x: 0,
-                    y: 2
                 )
-                .contentShape(Circle())
-                .onTapGesture {
-                    if interactive {
-                        selectedSlot = index
-                    }
-                }
                 .position(geometry.centers[index])
             }
 
@@ -680,22 +661,9 @@ struct PresetEditorView: View {
     let onDelete: () -> Void
 
     @State private var showDeleteConfirm = false
+    @State private var showRemoveFolderConfirm = false
+    @State private var selectedFolderItem: Int?
     @StateObject private var textEditorController = SlotTextEditorController()
-
-    private static let symbolSuggestions: [String] = [
-        "hand.thumbsup.fill", "checkmark.circle.fill", "heart.fill", "clock.fill",
-        "bubble.left.fill", "hand.raised.fill", "bolt.fill", "moon.stars.fill",
-        "face.smiling.fill", "star.fill", "paperplane.fill", "calendar",
-        "exclamationmark.bubble.fill", "questionmark.circle.fill", "envelope.fill", "flag.fill",
-        "phone.fill", "video.fill", "camera.fill", "link",
-        "doc.on.doc", "arrow.right.circle.fill", "sparkles", "cart.fill"
-    ]
-
-    private static let emojiSuggestions: [String] = [
-        "👍", "✅", "❤️", "🙏", "⏰", "💬", "👌", "🚀",
-        "🌙", "😂", "🎉", "🔥", "📎", "📌", "☕️", "🙇",
-        "👋", "💡", "❓", "❗️", "💰", "📅", "📍", "✨"
-    ]
 
     private var geometry: LayoutGeometry {
         LayoutEngine.geometry(for: model.settings)
@@ -715,9 +683,24 @@ struct PresetEditorView: View {
         return text.components(separatedBy: "\n").count
     }
 
-    private func readSlot() -> SlotContent {
+    private var rootSlot: SlotContent {
         let index = safeSlot
         return index < preset.slots.count ? preset.slots[index] : SlotContent()
+    }
+
+    private var activeFolderItem: Int? {
+        guard rootSlot.isFolder, let index = selectedFolderItem,
+              rootSlot.folderItems?.indices.contains(index) == true else { return nil }
+        return index
+    }
+
+    private var isEditingFolderItem: Bool { activeFolderItem != nil }
+
+    private func readSlot() -> SlotContent {
+        if let itemIndex = activeFolderItem, let item = rootSlot.folderItems?[safe: itemIndex] {
+            return item
+        }
+        return rootSlot
     }
 
     private func writeSlot(_ content: SlotContent) {
@@ -726,7 +709,18 @@ struct PresetEditorView: View {
         while updated.slots.count <= index {
             updated.slots.append(SlotContent(icon: "square.dashed", text: ""))
         }
-        updated.slots[index] = content
+        if let itemIndex = activeFolderItem, updated.slots[index].isFolder {
+            var items = updated.slots[index].folderItems ?? []
+            while items.count <= itemIndex {
+                items.append(SlotContent(icon: "square.dashed", text: ""))
+            }
+            var child = content
+            child.folderItems = nil
+            items[itemIndex] = child
+            updated.slots[index].folderItems = items
+        } else {
+            updated.slots[index] = content
+        }
         preset = updated
     }
 
@@ -752,6 +746,17 @@ struct PresetEditorView: View {
         )
     }
 
+    private var labelBinding: Binding<String> {
+        Binding(
+            get: { readSlot().label },
+            set: { newValue in
+                var slot = readSlot()
+                slot.label = String(newValue.prefix(12))
+                writeSlot(slot)
+            }
+        )
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
@@ -763,12 +768,24 @@ struct PresetEditorView: View {
                             preset: preset,
                             selectedSlot: $selectedSlot,
                             interactive: true,
-                            cellSize: 38,
-                            gap: 7
+                            onRootPick: { _ in selectedFolderItem = nil },
+                            cellSize: 34,
+                            gap: 6
                         )
-                        Text(L("点击圆点编辑图标与文字"))
-                            .font(.system(size: 10))
-                            .foregroundStyle(.secondary)
+                        if rootSlot.isFolder {
+                            FolderChildrenPreview(
+                                settings: model.settings,
+                                folder: rootSlot,
+                                selectedItem: $selectedFolderItem
+                            )
+                            Text(L("点击子格编辑；文件夹不可嵌套"))
+                                .font(.system(size: 10))
+                                .foregroundStyle(.secondary)
+                        } else {
+                            Text(L("点击圆点编辑图标、图标文字与填入内容"))
+                                .font(.system(size: 10))
+                                .foregroundStyle(.secondary)
+                        }
                     }
                     .padding(14)
                     .background(
@@ -780,17 +797,26 @@ struct PresetEditorView: View {
                 }
             }
             .padding(24)
-            .frame(maxWidth: 860, alignment: .leading)
+            .frame(maxWidth: 900, alignment: .leading)
         }
         .onChange(of: model.settings.shape) { _ in clampSlot() }
         .onChange(of: model.settings.rectSize) { _ in clampSlot() }
         .onChange(of: model.settings.circleCount) { _ in clampSlot() }
-        .onChange(of: selectedSlot) { _ in clampSlot() }
+        .onChange(of: selectedSlot) { _ in
+            selectedFolderItem = nil
+            clampSlot()
+        }
         .alert(L("删除应用预设？"), isPresented: $showDeleteConfirm) {
             Button(L("取消"), role: .cancel) {}
             Button(L("删除"), role: .destructive) { onDelete() }
         } message: {
             Text(Lf("“%@”的所有格子内容将被删除。", preset.localizedName))
+        }
+        .alert(L("取消文件夹？"), isPresented: $showRemoveFolderConfirm) {
+            Button(L("取消"), role: .cancel) {}
+            Button(L("取消文件夹"), role: .destructive) { removeFolder() }
+        } message: {
+            Text(L("文件夹内的所有子格内容都会被删除，无法恢复。"))
         }
     }
 
@@ -827,134 +853,179 @@ struct PresetEditorView: View {
         let slot = readSlot()
         let index = safeSlot
         let numberKey: String? = geometry.numberKeys.indices.contains(index) ? geometry.numberKeys[index] : nil
+        let folderItemIndex = activeFolderItem
 
         return VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 8) {
-                Text(Lf("格子 %d", index + 1))
-                    .font(.system(size: 14, weight: .bold))
-                if let numberKey {
-                    Text(L("数字键"))
-                        .font(.system(size: 10))
-                        .foregroundStyle(.secondary)
-                    KeycapView(text: numberKey, fontSize: 11)
+                if let folderItemIndex {
+                    Button {
+                        selectedFolderItem = nil
+                    } label: {
+                        Label(L("文件夹"), systemImage: "chevron.left")
+                            .font(.system(size: 11, weight: .medium))
+                    }
+                    .buttonStyle(.borderless)
+                    Text(Lf("子格 %d", folderItemIndex + 1))
+                        .font(.system(size: 14, weight: .bold))
+                } else {
+                    Text(rootSlot.isFolder ? Lf("文件夹 · 第 %d 格", index + 1) : Lf("格子 %d", index + 1))
+                        .font(.system(size: 14, weight: .bold))
+                    if let numberKey {
+                        Text(L("数字键"))
+                            .font(.system(size: 10))
+                            .foregroundStyle(.secondary)
+                        KeycapView(text: numberKey, fontSize: 11)
+                    }
                 }
                 Spacer()
-                Text(Lf("共 %d 个格子", slotCount))
-                    .font(.system(size: 10))
-                    .foregroundStyle(.secondary)
-            }
-
-            VStack(alignment: .leading, spacing: 8) {
-                Text(L("图标"))
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(.secondary)
-                HStack(spacing: 10) {
-                    SlotIconView(icon: slot.icon, size: 20, color: .primary)
-                        .frame(width: 42, height: 42)
-                        .background(
-                            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                .fill(Color.primary.opacity(0.05))
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                .stroke(Color.primary.opacity(0.10), lineWidth: 1)
-                        )
-                    TextField(L("SF Symbol 名称或 Emoji"), text: iconBinding)
-                        .textFieldStyle(.roundedBorder)
-                        .font(.system(size: 12))
-                }
-                Text(L("常用图标"))
-                    .font(.system(size: 10))
-                    .foregroundStyle(.secondary)
-                LazyVGrid(columns: Array(repeating: GridItem(.fixed(30), spacing: 5), count: 8), spacing: 5) {
-                    ForEach(Self.symbolSuggestions, id: \.self) { symbol in
-                        Button {
-                            var updated = readSlot()
-                            updated.icon = symbol
-                            writeSlot(updated)
-                        } label: {
-                            Image(systemName: symbol)
-                                .font(.system(size: 13))
-                                .frame(width: 30, height: 30)
-                                .foregroundStyle(slot.icon == symbol ? Color.accentColor : Color.primary.opacity(0.8))
-                                .background(
-                                    RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                        .fill(slot.icon == symbol ? Color.accentColor.opacity(0.14) : Color.primary.opacity(0.045))
-                                )
-                        }
-                        .buttonStyle(.plain)
-                        .help(symbol)
-                    }
-                }
-                Text(L("或选择 Emoji"))
-                    .font(.system(size: 10))
-                    .foregroundStyle(.secondary)
-                LazyVGrid(columns: Array(repeating: GridItem(.fixed(30), spacing: 5), count: 8), spacing: 5) {
-                    ForEach(Self.emojiSuggestions, id: \.self) { emoji in
-                        Button {
-                            var updated = readSlot()
-                            updated.icon = emoji
-                            writeSlot(updated)
-                        } label: {
-                            Text(emoji)
-                                .font(.system(size: 16))
-                                .frame(width: 30, height: 30)
-                                .background(
-                                    RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                        .fill(slot.icon == emoji ? Color.accentColor.opacity(0.14) : Color.primary.opacity(0.045))
-                                )
-                        }
-                        .buttonStyle(.plain)
-                    }
+                if folderItemIndex != nil {
+                    Text(Lf("共 %d 个子格", rootSlot.folderItems?.count ?? 0))
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                } else {
+                    Text(Lf("共 %d 个格子", slotCount))
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
                 }
             }
 
-            Divider()
+            if folderItemIndex == nil {
+                HStack(spacing: 8) {
+                    if rootSlot.isFolder {
+                        Label(L("单层文件夹 · 最多 16 个子格"), systemImage: "folder.fill")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(Color.accentColor)
+                        Spacer()
+                        Button(L("取消文件夹…")) {
+                            showRemoveFolderConfirm = true
+                        }
+                        .buttonStyle(.borderless)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.red)
+                    } else {
+                        Label(L("普通格子"), systemImage: "circle.fill")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Button {
+                            convertToFolder()
+                        } label: {
+                            Label(L("设为文件夹"), systemImage: "folder.badge.plus")
+                                .font(.system(size: 11, weight: .medium))
+                        }
+                        .buttonStyle(.borderless)
+                    }
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
+                .background(
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .fill(Color.accentColor.opacity(rootSlot.isFolder ? 0.09 : 0.04))
+                )
+            }
 
             VStack(alignment: .leading, spacing: 8) {
-                Text(L("填入的文字"))
+                Text(rootSlot.isFolder && folderItemIndex == nil ? L("文件夹图标") : L("图标"))
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(.secondary)
-                SlotTextEditor(text: textBinding, controller: textEditorController)
-                    .frame(minHeight: 96, maxHeight: 132)
-                    .padding(6)
-                    .background(
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .fill(Color(nsColor: .textBackgroundColor))
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .stroke(Color.primary.opacity(0.12), lineWidth: 1)
-                    )
-                Text(L("支持多行文字：按 Return 换行，也可以把光标移到需要的位置后点「插入换行」。"))
+                IconPickerView(icon: iconBinding)
+            }
+
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Text(L("图标文字"))
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Text("\(slot.label.count)/12")
+                        .font(.system(size: 9))
+                        .foregroundStyle(.tertiary)
+                }
+                TextField(L("显示在图标上的短文字（可选）"), text: labelBinding)
+                    .textFieldStyle(.roundedBorder)
+                    .font(.system(size: 12))
+                Text(L("最多 12 个字符，只用于在面板上辨认格子，不会填入应用。"))
                     .font(.system(size: 10))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                HStack(spacing: 10) {
-                    Text(Lf("%d 字 · %d 行", slot.text.count, lineCount))
+            }
+
+            if rootSlot.isFolder && folderItemIndex == nil {
+                Divider()
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 8) {
+                        Image(systemName: "folder.fill")
+                            .foregroundStyle(Color.accentColor)
+                        Text(L("这是文件夹，不会直接填入文字"))
+                            .font(.system(size: 12, weight: .semibold))
+                    }
+                    Text(L("在左侧预览中点击任意子格，即可设置该子格的图标、图标文字和填入内容。文件夹只展开一层，子格不能再设为文件夹。"))
                         .font(.system(size: 10))
                         .foregroundStyle(.secondary)
-                    Spacer()
-                    Button {
-                        textEditorController.insertNewline()
-                    } label: {
-                        Label(L("插入换行"), systemImage: "return")
-                            .font(.system(size: 11))
+                        .fixedSize(horizontal: false, vertical: true)
+                    HStack(spacing: 4) {
+                        KeycapView(text: "→", fontSize: 11)
+                        KeycapView(text: "↩", fontSize: 11)
+                        KeycapView(text: "Esc", fontSize: 11)
+                        Text(L("进入 / 返回文件夹"))
+                            .font(.system(size: 10))
+                            .foregroundStyle(.secondary)
                     }
-                    .buttonStyle(.borderless)
-                    .disabled(slot.text.isEmpty)
-                    Button(L("清空文字")) {
-                        var updated = readSlot()
-                        updated.text = ""
-                        writeSlot(updated)
+                }
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(Color.primary.opacity(0.035))
+                )
+            } else {
+                Divider()
+
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(L("填入的文字"))
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                    SlotTextEditor(text: textBinding, controller: textEditorController)
+                        .frame(minHeight: 96, maxHeight: 132)
+                        .padding(6)
+                        .background(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .fill(Color(nsColor: .textBackgroundColor))
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .stroke(Color.primary.opacity(0.12), lineWidth: 1)
+                        )
+                    Text(L("支持多行文字：按 Return 换行，也可以把光标移到需要的位置后点「插入换行」。"))
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    HStack(spacing: 10) {
+                        Text(Lf("%d 字 · %d 行", slot.text.count, lineCount))
+                            .font(.system(size: 10))
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Button {
+                            textEditorController.insertNewline()
+                        } label: {
+                            Label(L("插入换行"), systemImage: "return")
+                                .font(.system(size: 11))
+                        }
+                        .buttonStyle(.borderless)
+                        .disabled(slot.text.isEmpty)
+                        Button(L("清空文字")) {
+                            var updated = readSlot()
+                            updated.text = ""
+                            writeSlot(updated)
+                        }
+                        .buttonStyle(.borderless)
+                        .font(.system(size: 11))
                     }
-                    .buttonStyle(.borderless)
-                    .font(.system(size: 11))
                 }
             }
         }
         .padding(18)
-        .frame(maxWidth: 320, alignment: .leading)
+        .frame(maxWidth: 340, alignment: .leading)
         .background(
             RoundedRectangle(cornerRadius: 16, style: .continuous)
                 .fill(Color(nsColor: .controlBackgroundColor).opacity(0.5))
@@ -963,6 +1034,28 @@ struct PresetEditorView: View {
             RoundedRectangle(cornerRadius: 16, style: .continuous)
                 .stroke(Color.primary.opacity(0.06), lineWidth: 1)
         )
+    }
+
+    private func convertToFolder() {
+        var updated = rootSlot
+        updated.folderItems = (0..<SlotContent.folderCapacity).map { _ in
+            SlotContent(icon: "square.dashed", text: "")
+        }
+        if updated.trimmedIcon.isEmpty || updated.icon == "circle.fill" || updated.icon == "square.dashed" {
+            updated.icon = "folder.fill"
+        }
+        selectedFolderItem = nil
+        writeSlot(updated)
+    }
+
+    private func removeFolder() {
+        var updated = rootSlot
+        updated.folderItems = nil
+        if updated.icon == "folder.fill" {
+            updated.icon = "circle.fill"
+        }
+        selectedFolderItem = nil
+        writeSlot(updated)
     }
 
     private func clampSlot() {
@@ -1540,6 +1633,12 @@ struct PermissionSettingsView: View {
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                 }
+            })
+            usageRow(title: L("使用文件夹"), content: {
+                Text(L("悬停或方向键移到文件夹即展开；按 → / ↩ 进入，Esc 返回"))
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             })
             usageRow(title: L("隐藏面板"), content: {
                 KeycapView(text: "Esc", fontSize: 12)

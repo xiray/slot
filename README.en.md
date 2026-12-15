@@ -6,7 +6,17 @@
 ![macOS 13+](https://img.shields.io/badge/macOS-13%2B-blue)
 [![License](https://img.shields.io/github/license/xiray/slot)](LICENSE)
 
-Slot is a small macOS menu bar utility: press a global shortcut to open a floating panel, pick a slot with the mouse or keyboard, and the saved text is inserted into the app you were using.
+Slot is a small macOS menu bar utility: press a global shortcut to open a floating panel, pick a slot with the mouse or keyboard, and the saved text is inserted into the app you were using. It supports per-app presets, a searchable icon library, custom captions on icons, and one-level folders that expand on hover or when reached with the arrow keys.
+
+> Current version: **v1.2.0**. See [GitHub Releases](https://github.com/xiray/slot/releases) for downloads and full release notes.
+
+## What's new in v1.2.0
+
+- **More icon candidates**: 377 built-in SF Symbols and 371 Emoji, grouped by purpose and searchable by name or Chinese/English keywords. You can still enter any SF Symbol name manually.
+- **Icon captions**: every slot (including folders) can show a custom caption of up to 12 characters on the icon so it is easy to recognize. Captions are display-only and are never inserted.
+- **One-level folders**: turn any top-level slot into a folder, customize its icon and caption, and place up to 16 children inside. Hovering over a folder, or moving the root highlight onto it with the arrow keys, expands it immediately. Press `→` / `Space` / `Return` to enter and `Esc` to step back. Children cannot be folders.
+- **Settings and documentation**: the preset editor now handles captions, folders, and folder children; both READMEs now cover the new features, keyboard reference, data format, tests, and release steps.
+- **Backward compatibility**: older `settings.json` files and backups import without changes; missing fields fall back to defaults.
 
 ## Features
 
@@ -14,25 +24,29 @@ Slot is a small macOS menu bar utility: press a global shortcut to open a floati
   - Rectangle: a 1×1 to 4×4 grid of circular buttons
   - Circle: a center slot plus 0–9 surrounding dots (8 dots plus the center by default)
 - **Global shortcut**: `⌃⇧` (Control + Shift) by default; record a new one in Settings. Modifier-only shortcuts need at least two modifiers; shortcuts with a regular key need at least one of `⌘`, `⌃`, or `⌥`.
-- **Transparent panel**: no background plate or container; the dots float directly over the current desktop or app
+- **Transparent panel**: the root panel has no background plate or container; the dots float directly over the current desktop or app. An expanded folder uses its own card for its children
+- **Icon library**: 377 SF Symbols and 371 Emoji with grouped browsing, Chinese/English keyword search, and manual entry
+- **Icon captions**: up to 12 characters shown under an icon; they are not inserted
+- **One-level folders**: top-level slots can become folders with custom icons and captions and up to 16 children; folders cannot be nested
 - **Ways to choose a slot**
   - Hover to highlight, click to insert
-  - Arrow keys move the highlight in the spatial direction
-  - Number keys insert directly (when there are 10 slots or fewer; 3×3 follows the numeric keypad layout)
-  - `Space` / `Return` insert the highlighted slot; `Esc` hides the panel
+  - Hover over a folder, or move the root highlight onto it with the arrow keys, to expand it immediately
+  - Press `→` / `Space` / `Return` to enter the first child, use the arrow keys to move between children, and `Space` / `Return` to insert
+  - `Esc` steps back: child → parent folder → collapse folder → hide panel
+  - Number keys insert top-level slots directly (when there are 10 slots or fewer; 3×3 follows the numeric keypad layout). If the root highlight is on a folder, its number key expands the folder and enters its first child
   - Clicking outside the panel also dismisses it
-- **App presets**: Slot automatically matches a preset to the app you are using, falling back to the global preset
+- **App presets**: Slot automatically matches a preset to the app you are using, falling back to the global preset. New app presets are copied from the current global preset, including captions and folders
 - **Multi-line text**: slot text can contain line breaks and is inserted as-is; press `Return` while editing, or click **Insert Line Break** to add one at the cursor
-- **Clipboard protection**: after an automatic paste, the previous clipboard is restored by default so the inserted text is not left behind; can be turned off in **Permissions & Usage → Clipboard**
-- **Launch at Login**: enable it in **Permissions & Usage** to start Slot in the background when you log in to macOS
-- **Settings export / import**: export the language, layout, colors, shortcut, all presets, and clipboard setting to a JSON file, or restore from one
+- **Clipboard protection**: after an automatic paste, the previous clipboard is restored by default so the inserted text is not left behind; can be turned off in **Permissions & Help → Clipboard**
+- **Launch at Login**: enable it in **Permissions & Help** to start Slot in the background when you log in to macOS. This is system login-item state and is not included in settings backups
+- **Settings export / import**: export the language, layout, colors, shortcut, all presets (including captions and folders), and clipboard setting to a JSON file, or restore from one
 - **English and Chinese UI**: switch at any time from Onboarding or Settings; changes take effect immediately
-- **Smooth animations**: the panel scales and fades in and out, and the selected/hovered slot is highlighted
+- **Smooth animations**: the panel scales and fades in and out, and selection/hover and folder expansion are animated
 - **Settings**
   - **Appearance & Layout**: rectangle / circle layout, grid size, outer dot count, panel size (60%–150%, default 100%), colors
-  - **Presets & Slots**: the global preset plus per-app presets, with an icon (SF Symbols or Emoji) and text for each slot
+  - **Presets & Slots**: the global preset plus per-app presets, with an icon, an icon caption, and text for each slot; turn a slot into a folder and edit its 4×4 children
   - **Shortcut**: record and reset the global shortcut
-  - **Permissions & Usage**: Accessibility permission, interface language, clipboard protection, Launch at Login, settings import / export
+  - **Permissions & Help**: Accessibility permission, interface language, clipboard protection, Launch at Login, settings import / export, and shortcut help
 - **Onboarding**: a paged walkthrough on first launch that can be skipped, and reopened later from the menu bar menu
 - **Menu bar menu**: Open Panel, Accessibility warning (when not granted), Settings, Onboarding, Export Settings, Import Settings, Quit
 
@@ -70,7 +84,7 @@ On first use, follow the onboarding steps to enable **Slot** in **System Setting
 
 Permission takes effect immediately; no restart is needed. Without it, you can still open the panel from the menu bar, but text cannot be inserted automatically.
 
-Clipboard protection defaults to leaving no text behind: without Accessibility permission, picking a slot does not touch the clipboard. For manual pasting, turn off **Restore the clipboard after pasting** in **Permissions & Usage → Clipboard**; picking a slot will then copy its text to the clipboard.
+Clipboard protection defaults to leaving no text behind: without Accessibility permission, picking a slot does not touch the clipboard. For manual pasting, turn off **Restore the clipboard after pasting** in **Permissions & Help → Clipboard**; picking a slot will then copy its text to the clipboard.
 
 ## Usage
 
@@ -80,6 +94,61 @@ Clipboard protection defaults to leaving no text behind: without Accessibility p
 4. The active preset follows the current app, falling back to the global preset when no app-specific preset matches.
 
 Click the grid icon in the menu bar to open the panel, open Settings, view Onboarding, export or import settings, or quit.
+
+### Icon candidates and search
+
+When editing any slot in **Presets & Slots** (including folders and folder children):
+
+- Click **SF Symbols** or **Emoji** to switch libraries. This version includes 377 and 371 candidates respectively.
+- Type an icon name or a Chinese/English keyword in the search box to filter, for example `folder`, `mail`, `咖啡`, or `表情`.
+- Click a candidate to apply it immediately, or enter any SF Symbol name or Emoji directly in the field above.
+- Folders, regular slots, and folder children share the same picker, so folder icons are fully customizable.
+
+### Icon captions
+
+An icon caption is a short label shown inside a dot when an icon alone is hard to recognize:
+
+- Edit it under **Icon caption** in Settings; the limit is 12 characters.
+- It appears below the icon and scales down or truncates when too long.
+- It affects the panel display only and is not inserted into the target app.
+- Folders and folder children also support captions; a folder's caption is also shown as the title of its expanded card.
+
+### Folders
+
+Select any top-level slot in **Presets & Slots** and click **Make Folder**. Its icon, caption, and inserted text are preserved, but a folder does not insert text directly. Clicking **Remove Folder…** deletes all children after a confirmation.
+
+Rules:
+
+- Folders live only at the top level and hold up to **16 children**, expanded as a 4×4 grid.
+- **No nesting**: folder children have no **Make Folder** action. If an imported settings file contains nested folders, the nested folder flag is removed and only that child's icon, caption, and text are kept.
+- Children support the same icon, caption, inserted text, and multi-line editing as regular slots.
+- Changing the layout does not delete folder contents; folders hidden by a smaller layout remain in the saved settings.
+
+Controls:
+
+| Action | Mouse | Keyboard |
+| --- | --- | --- |
+| Expand a folder | Hover over the folder | Move the root highlight onto it with the arrow keys |
+| Focus a child | Hover over the child | Press `→`, `Space`, or `Return` while the folder is focused to enter its first child; use arrows to move |
+| Insert a child's text | Click the child | Press `Space` or `Return` while a child is highlighted |
+| Return to the folder | Move the pointer back to the folder | Press `Esc` in a child, or `←` from the first column |
+| Collapse the folder | Hover another regular slot or click outside | Press `Esc` while the folder itself is focused |
+| Hide the panel | Click outside | Press `Esc` when no folder is expanded |
+
+The expanded folder appears to the right of the root panel. The root stays where it is and the window only grows to the right. Hovering a different regular slot collapses the previous folder.
+
+### Shortcut and controls reference
+
+| Key | Action |
+| --- | --- |
+| `⌃⇧` (default, configurable) | Open or close the panel |
+| `←` `↑` `↓` `→` | Move the highlight spatially; move between children in an expanded folder |
+| `→` | Enter and highlight the first child when the root focus is on an expanded folder |
+| `Space` / `Return` | Regular root slot: insert; root folder: enter; child: insert |
+| `Esc` | Return from child to folder; collapse an expanded folder; otherwise hide the panel |
+| Number keys `0`–`9` | Insert a top-level regular slot when there are 10 slots or fewer; a top-level folder expands and enters |
+
+Number keys are not available inside the 16-slot expanded folder; use the arrow keys. For a 3×3 rectangle, number keys follow the numeric keypad: `7 8 9 / 4 5 6 / 1 2 3`.
 
 ### Multi-line text
 
@@ -98,25 +167,38 @@ When turned off, the slot text stays on the clipboard for manual pasting (which 
 
 ### Settings export / import
 
-- Choose **Export Settings…** in **Permissions & Usage → Settings Backup** or the menu bar menu to create a JSON file.
-- Choose **Import Settings…** and confirm to replace the current layout, colors, language, shortcut, all presets, and clipboard setting with the backup.
+- Choose **Export Settings…** in **Permissions & Help → Settings Backup** or the menu bar menu to create a JSON file.
+- Choose **Import Settings…** and confirm to replace the current layout, colors, language, shortcut, all presets (including captions, folders, and children), and clipboard setting with the backup.
 - If the file is not a valid Slot settings file, Slot shows an error and leaves the current settings unchanged.
+- Import fills in missing fields, pads every preset to 16 top-level slots and every folder to 16 children, and strips nested-folder flags.
 - **Launch at Login** is system login-item state and is not included in the exported JSON.
 
 ### Launch at Login
 
-Enable it in **Permissions & Usage**. Keep `Slot.app` in the Applications folder; if you move the app, turn the option on again. If macOS requires approval, the settings page shows an **Open Login Items Settings** button.
+Enable it in **Permissions & Help**. Keep `Slot.app` in the Applications folder; if you move the app, turn the option on again. If macOS requires approval, the settings page shows an **Open Login Items Settings** button.
 
 ## FAQ
 
 **The shortcut does nothing?**
-Make sure Slot is enabled in **System Settings → Privacy & Security → Accessibility**, then click **Check Again** in **Permissions & Usage**. Some shortcuts reserved by macOS cannot be used by Slot; try another combination.
+Make sure Slot is enabled in **System Settings → Privacy & Security → Accessibility**, then click **Check Again** in **Permissions & Help**. Some shortcuts reserved by macOS cannot be used by Slot; try another combination.
 
 **Picking a slot doesn't insert any text?**
-Check whether Accessibility permission has been granted. Without it, the clipboard is left untouched by default. To paste manually, turn off **Restore the clipboard after pasting**.
+Check whether Accessibility permission has been granted. Without it, the clipboard is left untouched by default. To paste manually, turn off **Restore the clipboard after pasting**. If you picked an empty folder child, Slot shows **This slot has no text yet**.
+
+**Why doesn't my folder expand?**
+Make sure the slot really is a folder: its dot has a small chevron badge at the upper-right and a thin inner outline. Hover over it, or move the root highlight onto it with the arrow keys. Folder children cannot be folders themselves.
+
+**How do the arrow keys work inside a folder?**
+With the root folder focused, press `→`, `Space`, or `Return` to enter the first child. Use the arrow keys to move around the 4×4 children, and `Space` / `Return` to insert. `Esc`, or `←` from the first column, returns to the folder; another `Esc` collapses it.
+
+**The library has 377 icons — why doesn't the panel get bigger?**
+The candidate library lives in Settings. The panel is still sized by the selected layout and slot count, which you can change under **Appearance & Layout**.
+
+**Can I keep my old settings?**
+Yes. Older files have no `label` or `folderItems` fields; they load with empty captions and regular slots. Exporting and re-importing preserves captions and folders.
 
 **Text still shows up on my clipboard?**
-By default the previous clipboard is restored after the automatic paste, but the clipboard is briefly replaced by the inserted text (usually for less than a second). If the text stays there, make sure **Restore the clipboard after pasting** is on in **Permissions & Usage → Clipboard**. Anything you copy during the paste is never overwritten.
+By default the previous clipboard is restored after the automatic paste, but the clipboard is briefly replaced by the inserted text (usually for less than a second). If the text stays there, make sure **Restore the clipboard after pasting** is on in **Permissions & Help → Clipboard**. Anything you copy during the paste is never overwritten.
 
 **Do I need to grant permission again after an update?**
 Keep the app at a stable path (for example `/Applications/Slot.app`) and keep the same signing identity. Moving the app or changing its signature may require granting Accessibility permission again.
@@ -125,7 +207,7 @@ Keep the app at a stable path (for example `/Applications/Slot.app`) and keep th
 Make sure Slot is in the Applications folder and allowed in **System Settings → General → Login Items**. If you moved the app, turn the option off and on again in Settings.
 
 **How do I move my settings to another Mac?**
-Export the settings JSON on the old Mac and import it on the new one.
+Export the settings JSON on the old Mac and import it on the new one. Captions and folders move with it.
 
 **How do I uninstall Slot?**
 Quit Slot from the menu bar, then delete `/Applications/Slot.app`. To remove all data as well, delete `~/Library/Application Support/Slot/` and run:
@@ -138,13 +220,60 @@ If Launch at Login is enabled, turn it off in Settings first.
 
 ## Data and privacy
 
-Slot runs entirely on your Mac. It does not use the network or upload anything. Settings are stored locally:
+Slot runs entirely on your Mac. It does not use the network or upload anything. The icon library ships with the app and searches are local. Settings are stored locally:
 
 ```text
 ~/Library/Application Support/Slot/settings.json
 ```
 
 First-run state is stored in the user defaults domain `com.ray.slot`. Exported settings files contain the same data as the in-app settings; store them accordingly.
+
+### Settings file structure
+
+The settings file is JSON with backward-compatible fields. Here is a preset fragment containing a caption and a folder (other slots omitted):
+
+```json
+{
+  "shape": "rectangle",
+  "rectSize": 3,
+  "language": "english",
+  "presets": [
+    {
+      "id": "B5B7D2A0-9C36-4DB1-8EA0-DA5A2A91C8C2",
+      "name": "Global Preset",
+      "slots": [
+        {
+          "icon": "heart.fill",
+          "text": "Thanks",
+          "label": "Thanks"
+        },
+        {
+          "icon": "folder.fill",
+          "text": "",
+          "label": "Work",
+          "folderItems": [
+            {
+              "icon": "envelope.fill",
+              "text": "My email is test@example.com",
+              "label": "Email"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
+```
+
+- `slots` holds the top-level slots; each preset is saved with at least 16 entries.
+- `label` is the icon caption, up to 12 characters; a missing value behaves like an empty string.
+- A non-`null` `folderItems` array marks a folder with up to 16 entries; children never contain their own `folderItems`.
+- Unknown fields from newer versions are ignored by older readers; missing new fields use defaults.
+- A full export also includes `circleCount`, `slotColor`, `highlightColor`, `textColor`, `panelScale`, `shortcut`, and `restoreClipboard`.
+
+### Development-only settings override
+
+Release builds do not read any special environment variables. Debug builds (`swift build` or `./scripts/build_app.sh debug`) honor `SLOT_SETTINGS_PATH=/path/to/settings.json` to redirect the settings file to a temporary location so tests never overwrite everyday settings.
 
 ## Build from source
 
@@ -156,30 +285,61 @@ Requires macOS 13 or later and the Xcode command line tools (Swift toolchain).
 
 The build output is `build/Slot.app`. The project uses the local self-signed certificate under `.signing/` to keep a consistent signature (that directory is in `.gitignore` and is not committed); without it, the script falls back to ad-hoc signing. Put the app at a stable path (for example `/Applications/Slot.app`) before granting Accessibility permission, so rebuilding over it later does not require granting permission again.
 
+Run the automated tests:
+
+```bash
+swift test
+```
+
+They cover old-settings compatibility, caption/folder encoding and decoding, nested-folder cleanup, 4×4 folder geometry, expanded window sizing, and the validity and uniqueness of the built-in SF Symbol library.
+
+## Releasing
+
+Make sure the working tree is clean, and update `CFBundleShortVersionString` and `CFBundleVersion` in `Resources/Info.plist`:
+
+```bash
+swift test
+./scripts/build_app.sh release
+ditto -c -k --keepParent build/Slot.app build/Slot-<version>.zip
+hdiutil create -volname "Slot" -srcfolder build/Slot.app -ov -format UDZO build/Slot-<version>.dmg
+git add .
+git commit -m "Release v<version>"
+git tag v<version>
+git push origin main --tags
+gh release create v<version> build/Slot-<version>.zip build/Slot-<version>.dmg --title "Slot v<version>" --notes-file <release-notes-file>
+```
+
+Release notes should list the new features, compatibility notes (macOS 13+, local self-signed/not notarized), and a `Full Changelog` link.
+
 ## Project structure
 
 ```text
 Sources/Slot/
-  main.swift                App entry point
-  AppDelegate.swift         Menu bar, windows, main menu, lifecycle
-  AppModel.swift            Settings model, persistence, preset matching, permission state
-  Models.swift              Layout/color/shortcut/preset models and layout geometry
-  Localization.swift        English and Chinese strings
-  LaunchAtLogin.swift       Launch at Login (SMAppService)
-  SettingsTransfer.swift    Export / import panels
-  HotKeyManager.swift       Global shortcut event tap
-  PanelController.swift     Panel presentation, animation, keyboard and mouse interaction
-  PanelView.swift           SwiftUI panel UI
-  SettingsView.swift        Settings window with four tabs
-  SlotTextEditor.swift      Multi-line editor for slot text
-  OnboardingView.swift      Onboarding walkthrough
-  AppPickerView.swift       App picker
-  PasteService.swift        Clipboard handling and automatic pasting
-  Helpers.swift             Icons, key caps, toast, and other shared views
-Resources/Info.plist        App configuration
-scripts/build_app.sh        Builds the .app bundle
-scripts/make_icon.swift     Generates the app icon
-README.md / README.en.md   Chinese and English READMEs
+  main.swift                  App entry point
+  AppDelegate.swift           Menu bar, windows, main menu, lifecycle
+  AppModel.swift              Settings model, persistence, preset matching, permission state
+  Models.swift                Layout/color/shortcut/preset models and layout geometry
+  IconLibrary.swift           Grouped SF Symbols / Emoji candidates and search filtering
+  IconPickerView.swift        Searchable icon picker
+  FolderChildrenPreview.swift 4×4 folder-child preview in Settings
+  Localization.swift          English and Chinese strings
+  LaunchAtLogin.swift         Launch at Login (SMAppService)
+  SettingsTransfer.swift      Export / import panels
+  HotKeyManager.swift         Global shortcut event tap
+  PanelController.swift       Panel presentation, animation, keyboard/mouse handling, folder window expansion
+  PanelView.swift             SwiftUI root panel and expanded folder UI
+  SettingsView.swift          Settings tabs and preset editor
+  SlotTextEditor.swift        Multi-line editor for slot text
+  OnboardingView.swift        Onboarding walkthrough
+  AppPickerView.swift         App picker
+  PasteService.swift          Clipboard handling and automatic pasting
+  Helpers.swift               Icons, key caps, toast, and other shared views
+Tests/SlotTests/
+  SlotModelTests.swift        Data compatibility, icon library, and folder geometry tests
+Resources/Info.plist          App configuration
+scripts/build_app.sh          Builds the .app bundle
+scripts/make_icon.swift       Generates the app icon
+README.md / README.en.md      Chinese and English READMEs
 ```
 
 ## License
