@@ -182,7 +182,7 @@ final class PanelController: NSObject {
         let text = preset.slots[index].text
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             hide {
-                Toast.shared.show("这个格子还没有设置文字")
+                Toast.shared.show(L("这个格子还没有设置文字"))
             }
             return
         }

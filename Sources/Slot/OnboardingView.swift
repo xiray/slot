@@ -48,18 +48,43 @@ struct OnboardingView: View {
             backgroundView
 
             VStack(spacing: 0) {
-                HStack {
+                HStack(spacing: 8) {
+                    Text(L("语言"))
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(Color.white.opacity(0.45))
+                    ForEach(AppLanguage.allCases) { language in
+                        let selected = model.settings.language == language
+                        Button {
+                            model.applyLanguage(language)
+                        } label: {
+                            Text(language.displayName)
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(selected ? Color.white : Color.white.opacity(0.55))
+                                .padding(.horizontal, 9)
+                                .padding(.vertical, 4)
+                                .background(
+                                    Capsule(style: .continuous)
+                                        .fill(selected ? Color.white.opacity(0.18) : Color.clear)
+                                )
+                                .overlay(
+                                    Capsule(style: .continuous)
+                                        .stroke(Color.white.opacity(selected ? 0.38 : 0.14), lineWidth: 1)
+                                )
+                        }
+                        .buttonStyle(.plain)
+                    }
                     Spacer()
-                    Button("跳过") {
+                    Button(L("跳过")) {
                         onFinish(false)
                     }
                     .buttonStyle(.plain)
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(Color.white.opacity(0.55))
-                    .padding(.trailing, 22)
-                    .padding(.top, 16)
                 }
-                .frame(height: 34)
+                .padding(.leading, 22)
+                .padding(.trailing, 22)
+                .padding(.top, 10)
+                .frame(height: 44)
 
                 ZStack {
                     currentPage
@@ -157,7 +182,7 @@ struct OnboardingView: View {
 
     private var bottomBar: some View {
         HStack {
-            Button("上一步") {
+            Button(L("上一步")) {
                 goPrev()
             }
             .buttonStyle(OnboardingPillButtonStyle(secondary: true))
@@ -183,12 +208,12 @@ struct OnboardingView: View {
             Spacer()
 
             if page == pageCount - 1 {
-                Button("完成") {
+                Button(L("完成")) {
                     onFinish(false)
                 }
                 .buttonStyle(OnboardingPillButtonStyle())
             } else {
-                Button("下一步") {
+                Button(L("下一步")) {
                     goNext()
                 }
                 .buttonStyle(OnboardingPillButtonStyle())
@@ -227,11 +252,11 @@ struct OnboardingView: View {
                 .font(.system(size: 46, weight: .bold, design: .rounded))
                 .foregroundStyle(.white)
 
-            Text("把常用文字，放在指尖。")
+            Text(L("把常用文字，放在指尖。"))
                 .font(.system(size: 17, weight: .medium))
                 .foregroundStyle(Color.white.opacity(0.84))
 
-            Text("一个呼之即来的小面板：按下快捷键，选中格子，文字立刻填入你正在使用的应用。")
+            Text(L("一个呼之即来的小面板：按下快捷键，选中格子，文字立刻填入你正在使用的应用。"))
                 .font(.system(size: 12))
                 .foregroundStyle(Color.white.opacity(0.50))
                 .multilineTextAlignment(.center)
@@ -245,24 +270,24 @@ struct OnboardingView: View {
     private var usagePage: some View {
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 5) {
-                Text("呼出 · 选择 · 填入")
+                Text(L("呼出 · 选择 · 填入"))
                     .font(.system(size: 24, weight: .bold))
                     .foregroundStyle(.white)
-                Text("键盘和鼠标都能完成整个流程。")
+                Text(L("键盘和鼠标都能完成整个流程。"))
                     .font(.system(size: 12))
                     .foregroundStyle(Color.white.opacity(0.52))
             }
 
             VStack(spacing: 0) {
                 usageRow(
-                    title: "呼出 / 收起面板",
-                    detail: "默认快捷键，可在设置中修改",
+                    title: L("呼出 / 收起面板"),
+                    detail: L("默认快捷键，可在设置中修改"),
                     keycaps: AnyView(ShortcutKeycaps(shortcut: model.settings.shortcut, fontSize: 12, tint: .white))
                 )
                 Divider().overlay(Color.white.opacity(0.08))
                 usageRow(
-                    title: "移动高亮",
-                    detail: "按空格方向移动选择",
+                    title: L("移动高亮"),
+                    detail: L("按空格方向移动选择"),
                     keycaps: AnyView(
                         HStack(spacing: 4) {
                             KeycapView(text: "←", fontSize: 12, tint: .white)
@@ -274,8 +299,8 @@ struct OnboardingView: View {
                 )
                 Divider().overlay(Color.white.opacity(0.08))
                 usageRow(
-                    title: "数字键直接填入",
-                    detail: "布局不超过 10 个格子时可用；3×3 对应小键盘",
+                    title: L("数字键直接填入"),
+                    detail: L("布局不超过 10 个格子时可用；3×3 对应小键盘"),
                     keycaps: AnyView(
                         HStack(spacing: 4) {
                             KeycapView(text: "1", fontSize: 12, tint: .white)
@@ -287,8 +312,8 @@ struct OnboardingView: View {
                 )
                 Divider().overlay(Color.white.opacity(0.08))
                 usageRow(
-                    title: "确认并填入",
-                    detail: "回车、空格或鼠标点击格子",
+                    title: L("确认并填入"),
+                    detail: L("回车、空格或鼠标点击格子"),
                     keycaps: AnyView(
                         HStack(spacing: 4) {
                             KeycapView(text: "Space", fontSize: 12, tint: .white)
@@ -298,8 +323,8 @@ struct OnboardingView: View {
                 )
                 Divider().overlay(Color.white.opacity(0.08))
                 usageRow(
-                    title: "隐藏面板",
-                    detail: "不填入任何内容",
+                    title: L("隐藏面板"),
+                    detail: L("不填入任何内容"),
                     keycaps: AnyView(KeycapView(text: "Esc", fontSize: 12, tint: .white))
                 )
             }
@@ -338,20 +363,20 @@ struct OnboardingView: View {
     private var layoutPage: some View {
         VStack(spacing: 18) {
             VStack(spacing: 5) {
-                Text("两种布局，随心切换")
+                Text(L("两种布局，随心切换"))
                     .font(.system(size: 24, weight: .bold))
                     .foregroundStyle(.white)
-                Text("在设置页中随时调整布局、配色和每个格子的内容。")
+                Text(L("在设置页中随时调整布局、配色和每个格子的内容。"))
                     .font(.system(size: 12))
                     .foregroundStyle(Color.white.opacity(0.52))
             }
 
             HStack(spacing: 18) {
-                layoutCard(title: "矩形布局", subtitle: "1×1 至 4×4", diagram: AnyView(miniGridDiagram))
-                layoutCard(title: "圆形布局", subtitle: "中心格子 + 0–9 个环绕圆点", diagram: AnyView(miniCircleDiagram))
+                layoutCard(title: L("矩形布局"), subtitle: L("1×1 至 4×4"), diagram: AnyView(miniGridDiagram))
+                layoutCard(title: L("圆形布局"), subtitle: L("中心格子 + 0–9 个环绕圆点"), diagram: AnyView(miniCircleDiagram))
             }
 
-            Text("面板背景完全透明，圆点直接浮在桌面上。\n不同应用自动匹配专属预设，没有匹配时使用全局预设。")
+            Text(L("面板背景完全透明，圆点直接浮在桌面上。\n不同应用自动匹配专属预设，没有匹配时使用全局预设。"))
                 .font(.system(size: 12))
                 .foregroundStyle(Color.white.opacity(0.56))
                 .multilineTextAlignment(.center)
@@ -440,11 +465,11 @@ struct OnboardingView: View {
             }
             .frame(width: 78, height: 78)
 
-            Text("开启辅助功能权限")
+            Text(L("开启辅助功能权限"))
                 .font(.system(size: 24, weight: .bold))
                 .foregroundStyle(.white)
 
-            Text("Slot 需要这项权限来监听全局快捷键，并在你选择格子后自动发送 ⌘V 粘贴文字。授权后即时生效，无需重启。")
+            Text(L("Slot 需要这项权限来监听全局快捷键，并在你选择格子后自动发送 ⌘V 粘贴文字。授权后即时生效，无需重启。"))
                 .font(.system(size: 12))
                 .foregroundStyle(Color.white.opacity(0.60))
                 .multilineTextAlignment(.center)
@@ -455,7 +480,7 @@ struct OnboardingView: View {
                 Circle()
                     .fill(model.accessibilityTrusted ? Color.green : Color.orange)
                     .frame(width: 7, height: 7)
-                Text(model.accessibilityTrusted ? "已授权，可以自动粘贴" : "尚未授权")
+                Text(model.accessibilityTrusted ? L("已授权，可以自动粘贴") : L("尚未授权"))
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(model.accessibilityTrusted ? Color.green : Color.orange)
             }
@@ -467,19 +492,19 @@ struct OnboardingView: View {
             )
 
             HStack(spacing: 10) {
-                Button("请求辅助功能权限") {
+                Button(L("请求辅助功能权限")) {
                     model.requestAccessibilityPermission()
                 }
                 .buttonStyle(OnboardingPillButtonStyle())
 
-                Button("打开系统设置") {
+                Button(L("打开系统设置")) {
                     model.openAccessibilitySettings()
                 }
                 .buttonStyle(OnboardingPillButtonStyle(secondary: true))
             }
             .padding(.top, 4)
 
-            Text("未授权时仍可通过菜单栏图标打开面板；选择格子后文字会复制到剪贴板，可手动粘贴。")
+            Text(L("未授权时仍可通过菜单栏图标打开面板；选择格子后文字会复制到剪贴板，可手动粘贴。"))
                 .font(.system(size: 10))
                 .foregroundStyle(Color.white.opacity(0.38))
                 .multilineTextAlignment(.center)
@@ -508,26 +533,26 @@ struct OnboardingView: View {
             .frame(width: 78, height: 78)
             .shadow(color: Color(red: 0.40, green: 0.45, blue: 1.0).opacity(0.4), radius: 20, y: 8)
 
-            Text("准备就绪")
+            Text(L("准备就绪"))
                 .font(.system(size: 28, weight: .bold))
                 .foregroundStyle(.white)
 
             HStack(spacing: 8) {
-                Text("按下")
+                Text(L("按下"))
                     .font(.system(size: 13))
                     .foregroundStyle(Color.white.opacity(0.6))
                 ShortcutKeycaps(shortcut: model.settings.shortcut, fontSize: 14, tint: .white)
-                Text("呼出面板")
+                Text(L("呼出面板"))
                     .font(.system(size: 13))
                     .foregroundStyle(Color.white.opacity(0.6))
             }
 
-            Text("你可以在设置中调整布局、配色、每个应用的预设和快捷键。")
+            Text(L("你可以在设置中调整布局、配色、每个应用的预设和快捷键。"))
                 .font(.system(size: 12))
                 .foregroundStyle(Color.white.opacity(0.48))
                 .multilineTextAlignment(.center)
 
-            Button("打开设置") {
+            Button(L("打开设置")) {
                 onFinish(true)
             }
             .buttonStyle(OnboardingPillButtonStyle(secondary: true))

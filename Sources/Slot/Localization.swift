@@ -1,0 +1,220 @@
+import Foundation
+
+enum AppLanguage: String, Codable, CaseIterable, Identifiable {
+    case chinese
+    case english
+
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .chinese: return "中文"
+        case .english: return "English"
+        }
+    }
+
+    static var systemDefault: AppLanguage {
+        let preferred = Locale.preferredLanguages.first?.lowercased() ?? ""
+        return preferred.hasPrefix("en") ? .english : .chinese
+    }
+}
+
+enum L10n {
+    static var language: AppLanguage = .chinese
+
+    private static let english: [String: String] = [
+        // Layout / shapes
+        "矩形": "Rectangle",
+        "圆形": "Circle",
+
+        // Menu
+        "设置…": "Settings…",
+        "隐藏 Slot": "Hide Slot",
+        "退出 Slot": "Quit Slot",
+        "编辑": "Edit",
+        "撤销": "Undo",
+        "重做": "Redo",
+        "剪切": "Cut",
+        "复制": "Copy",
+        "粘贴": "Paste",
+        "全选": "Select All",
+        "打开面板": "Open Panel",
+        "打开面板（%@）": "Open Panel (%@)",
+        "⚠︎ 辅助功能权限未开启…": "⚠︎ Accessibility permission is off…",
+        "新手引导": "Onboarding",
+        "Slot 设置": "Slot Settings",
+        "欢迎使用 Slot": "Welcome to Slot",
+
+        // Permission alert
+        "Slot 需要辅助功能权限": "Slot needs Accessibility permission",
+        "全局快捷键和自动粘贴需要辅助功能权限。如果应用刚更新或重新安装，请在「系统设置 → 隐私与安全性 → 辅助功能」中重新开启 Slot。未授权时仍可从菜单栏打开面板，选择后文字会复制到剪贴板。": "Global shortcuts and auto-paste require Accessibility permission. If the app was recently updated or reinstalled, please re-enable Slot in System Settings → Privacy & Security → Accessibility. Without permission, you can still open the panel from the menu bar; selected text will be copied to the clipboard.",
+        "打开系统设置": "Open System Settings",
+        "稍后": "Later",
+        "不再提示": "Don't show again",
+
+        // Toasts
+        "这个格子还没有设置文字": "This slot has no text yet",
+        "已复制到剪贴板（开启辅助功能权限后可自动粘贴）": "Copied to clipboard (enable Accessibility to auto-paste)",
+        "已复制到剪贴板": "Copied to clipboard",
+
+        // Onboarding
+        "语言": "Language",
+        "跳过": "Skip",
+        "上一步": "Back",
+        "完成": "Done",
+        "下一步": "Next",
+        "把常用文字，放在指尖。": "Your favorite phrases, right at your fingertips.",
+        "一个呼之即来的小面板：按下快捷键，选中格子，文字立刻填入你正在使用的应用。": "A panel that appears the moment you need it: press the shortcut, pick a slot, and your text is inserted into the app you're using.",
+        "呼出 · 选择 · 填入": "Open · Choose · Insert",
+        "键盘和鼠标都能完成整个流程。": "You can do everything with keyboard or mouse.",
+        "呼出 / 收起面板": "Open / close panel",
+        "默认快捷键，可在设置中修改": "Default shortcut; change it in Settings",
+        "移动高亮": "Move highlight",
+        "按空格方向移动选择": "Move in the arrow-key direction",
+        "数字键直接填入": "Insert with number keys",
+        "布局不超过 10 个格子时可用；3×3 对应小键盘": "Available with 10 slots or fewer; 3×3 matches the numpad",
+        "确认并填入": "Confirm & insert",
+        "回车、空格或鼠标点击格子": "Press Return/Space or click a slot",
+        "隐藏面板": "Hide panel",
+        "不填入任何内容": "Insert nothing",
+        "两种布局，随心切换": "Two layouts, your choice",
+        "在设置页中随时调整布局、配色和每个格子的内容。": "Adjust layout, colors, and every slot in Settings anytime.",
+        "矩形布局": "Rectangle layout",
+        "1×1 至 4×4": "1×1 to 4×4",
+        "圆形布局": "Circle layout",
+        "中心格子 + 0–9 个环绕圆点": "Center slot + 0–9 surrounding circles",
+        "面板背景完全透明，圆点直接浮在桌面上。\n不同应用自动匹配专属预设，没有匹配时使用全局预设。": "The panel background is fully transparent, with circles floating over your desktop.\nEach app matches its own preset automatically, falling back to the global preset.",
+        "开启辅助功能权限": "Enable Accessibility permission",
+        "Slot 需要这项权限来监听全局快捷键，并在你选择格子后自动发送 ⌘V 粘贴文字。授权后即时生效，无需重启。": "Slot needs this permission to listen for global shortcuts and send ⌘V after you pick a slot. It takes effect immediately, with no restart needed.",
+        "已授权，可以自动粘贴": "Granted — auto-paste is ready",
+        "尚未授权": "Not granted yet",
+        "请求辅助功能权限": "Request Accessibility Permission",
+        "未授权时仍可通过菜单栏图标打开面板；选择格子后文字会复制到剪贴板，可手动粘贴。": "Without permission you can still open the panel from the menu bar; picking a slot copies the text to the clipboard for manual pasting.",
+        "准备就绪": "You're all set",
+        "按下": "Press",
+        "呼出面板": "to open the panel",
+        "你可以在设置中调整布局、配色、每个应用的预设和快捷键。": "You can adjust layout, colors, per-app presets, and shortcuts in Settings.",
+        "打开设置": "Open Settings",
+
+        // Settings tabs & sidebar
+        "外观与布局": "Appearance",
+        "预设与格子": "Presets & Slots",
+        "快捷键": "Shortcut",
+        "权限与使用": "Permissions & Help",
+        "快速填入预设文字": "Quick text insertion",
+        "界面语言": "Interface language",
+
+        // Settings: appearance
+        "布局": "Layout",
+        "面板背景始终透明。矩形为 1×1 至 4×4 网格；圆形布局中心为可填写格子，周围有 0 至 9 个环绕圆点。": "The panel background is always transparent. Rectangle: 1×1 to 4×4 grid. Circle: an editable center slot with 0–9 surrounding circles.",
+        "网格大小": "Grid size",
+        "数字键": "Number keys",
+        "方向键": "Arrow keys",
+        "环绕圆点数量（中心格子固定包含）": "Surrounding circles (center slot is always included)",
+        "共 %d 个可填写的格子（含中心）": "%d editable slots (including center)",
+        "1×1 至 4×4 网格": "1×1 to 4×4 grid",
+        "面板大小": "Panel size",
+        "小": "Small",
+        "大": "Large",
+        "恢复默认（100%）": "Reset to 100%",
+        "当前预览": "Preview",
+        "%@ · %d 个格子": "%@ · %d slots",
+        "可用（3×3 对应小键盘）": "Available (3×3 uses numpad layout)",
+        "格子超过 10 个，使用方向键选择": "More than 10 slots — use arrow keys",
+        "按空间方向移动高亮": "Move the highlight spatially",
+        "布局不超过 10 个格子时可用；3×3 对应小键盘排列": "Available with 10 slots or fewer; 3×3 matches the numpad",
+        "中心位置": "Center",
+        "中心格子始终存在": "Center slot is always present",
+        "中间格子即中心": "Middle cell is the center",
+        "偶数网格以几何中心对齐": "Even grids are geometrically centered",
+        "面板背景": "Panel background",
+        "完全透明，直接浮在当前桌面之上": "Fully transparent, floating over your desktop",
+        "可以使用右侧「预设与格子」为每个应用单独设置图标和文字。": "Use the Presets & Slots tab to set icons and text per app.",
+        "配色": "Colors",
+        "恢复默认配色": "Reset colors",
+        "格子背景": "Slot background",
+        "图标颜色": "Icon color",
+        "高亮 / 选中": "Highlight / selected",
+
+        // Settings: presets
+        "添加应用预设…": "Add App Preset…",
+        "未匹配应用时使用": "Used when no app matches",
+        "选择一个预设": "Select a preset",
+        "点击圆点编辑图标与文字": "Click a circle to edit its icon and text",
+        "删除应用预设？": "Delete app preset?",
+        "取消": "Cancel",
+        "删除": "Delete",
+        "“%@”的所有格子内容将被删除。": "All slot contents in “%@” will be deleted.",
+        "当没有匹配到应用预设时使用": "Used when no app-specific preset matches",
+        "删除预设": "Delete Preset",
+        "格子 %d": "Slot %d",
+        "共 %d 个格子": "%d slots",
+        "图标": "Icon",
+        "SF Symbol 名称或 Emoji": "SF Symbol name or Emoji",
+        "常用图标": "Common icons",
+        "或选择 Emoji": "Or pick an Emoji",
+        "填入的文字": "Text to insert",
+        "%d 字": "%d characters",
+        "清空文字": "Clear text",
+        // Settings: shortcut
+        "设置呼出和收起面板的全局快捷键。": "Set the global shortcut to open and close the panel.",
+        "录制新快捷键": "Record New Shortcut",
+        "取消录制": "Cancel Recording",
+        "当前快捷键": "Current shortcut",
+        "正在录制": "Recording",
+        "请按下新的组合键…纯修饰键快捷键请松开后生效，按 Esc 取消。": "Press the new shortcut… release modifier-only shortcuts to confirm, or press Esc to cancel.",
+        "默认是 ⌃⇧。纯修饰键快捷键至少需要两个修饰键（例如 ⌃⇧、⌥⌘）；带普通按键的快捷键至少需要 ⌘、⌃ 或 ⌥ 中的一个。": "Default is ⌃⇧. Modifier-only shortcuts need at least two modifiers (e.g. ⌃⇧, ⌥⌘); key combinations need ⌘, ⌃, or ⌥.",
+        "恢复默认（⌃⇧）": "Reset to ⌃⇧",
+        "快捷键对所有应用生效": "Works in all apps",
+        "如果快捷键没有反应，请先在「权限与使用」页面开启辅助功能权限。系统保留的快捷键可能无法被 Slot 使用，换一个组合即可。": "If the shortcut doesn't work, enable Accessibility in Permissions & Help first. Shortcuts reserved by macOS may be unavailable; try another combination.",
+        "请至少使用 ⌘、⌃ 或 ⌥ 中的一个修饰键（功能键除外）": "Use at least one of ⌘, ⌃, or ⌥ (function keys excluded)",
+        "纯修饰键快捷键至少需要两个键（例如 ⌃⇧）": "Modifier-only shortcuts need at least two keys (e.g. ⌃⇧)",
+        "已更新快捷键。": "Shortcut updated.",
+
+        // Settings: permissions & help
+        "Slot 是一个菜单栏应用，所有功能都在本机完成。": "Slot is a menu bar app. Everything runs locally on your Mac.",
+        "辅助功能权限": "Accessibility Permission",
+        "已授权，全局快捷键和自动粘贴可用": "Granted — global shortcuts and auto-paste are available",
+        "已开启": "On",
+        "未开启": "Off",
+        "Slot 需要辅助功能权限来监听全局快捷键，并在你选择格子后向当前应用发送 ⌘V 自动粘贴文字。授权后即时生效，无需重启应用。": "Slot needs Accessibility permission to listen for global shortcuts and send ⌘V to the current app after you pick a slot. It takes effect immediately, with no restart.",
+        "重新检测": "Check Again",
+        "快速上手": "Quick Start",
+        "或点击格子": "or click a slot",
+        "不同应用会自动匹配专属预设，没有匹配时使用全局预设。所有设置自动保存在本机。": "Each app matches its own preset automatically, falling back to the global preset. All settings are saved locally.",
+        "语言更改会立即生效。": "Language changes take effect immediately.",
+
+        // App picker
+        "添加应用预设": "Add App Preset",
+        "选择应用后会自动复制全局预设，可再单独修改。": "The global preset will be copied; you can customize it afterwards.",
+        "搜索应用名称或 Bundle ID": "Search app name or Bundle ID",
+        "正在查找应用…": "Looking for apps…",
+        "没有找到匹配的应用，可在下方手动输入 Bundle ID": "No matching app found. You can enter a Bundle ID below.",
+        "已添加": "Added",
+        "手动输入": "Enter manually",
+        "Bundle ID（例如 com.example.app）": "Bundle ID (e.g. com.example.app)",
+        "显示名称（可选）": "Display name (optional)",
+        "添加": "Add",
+
+        // Panel preset titles
+        "全局预设": "Global Preset",
+        " · 应用预设": " · App Preset"
+    ]
+
+    static func localized(_ key: String) -> String {
+        switch language {
+        case .chinese:
+            return key
+        case .english:
+            return english[key] ?? key
+        }
+    }
+}
+
+func L(_ key: String) -> String {
+    L10n.localized(key)
+}
+
+func Lf(_ key: String, _ arguments: CVarArg...) -> String {
+    String(format: L10n.localized(key), arguments: arguments)
+}

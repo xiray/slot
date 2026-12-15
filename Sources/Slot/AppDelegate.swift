@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelegate {
@@ -16,6 +17,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     private var permissionTimer: Timer?
     private var workspaceObserver: NSObjectProtocol?
     private var permissionAlertShownThisSession = false
+    private var settingsCancellable: AnyCancellable?
+    private var lastChromeLanguage: AppLanguage?
 
     private var isDebugLaunch: Bool {
         let arguments = CommandLine.arguments
@@ -35,6 +38,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
         hotKey.onTrigger = { [weak self] in
             self?.panelController.toggle()
+        }
+        settingsCancellable = model.$settings.sink { [weak self] _ in
+            self?.refreshLocalizedChrome()
         }
 
         setupMainMenu()
@@ -110,24 +116,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         let appMenuItem = NSMenuItem()
         mainMenu.addItem(appMenuItem)
         let appMenu = NSMenu(title: "Slot")
-        appMenu.addItem(withTitle: "设置…", action: #selector(showSettingsAction), keyEquivalent: ",").target = self
+        appMenu.addItem(withTitle: L("设置…"), action: #selector(showSettingsAction), keyEquivalent: ",").target = self
         appMenu.addItem(.separator())
-        appMenu.addItem(withTitle: "隐藏 Slot", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        appMenu.addItem(withTitle: L("隐藏 Slot"), action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
         appMenu.addItem(.separator())
-        appMenu.addItem(withTitle: "退出 Slot", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        appMenu.addItem(withTitle: L("退出 Slot"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         appMenuItem.submenu = appMenu
 
         let editMenuItem = NSMenuItem()
         mainMenu.addItem(editMenuItem)
-        let editMenu = NSMenu(title: "编辑")
-        editMenu.addItem(withTitle: "撤销", action: NSSelectorFromString("undo:"), keyEquivalent: "z")
-        let redoItem = editMenu.addItem(withTitle: "重做", action: NSSelectorFromString("redo:"), keyEquivalent: "z")
+        let editMenu = NSMenu(title: L("编辑"))
+        editMenu.addItem(withTitle: L("撤销"), action: NSSelectorFromString("undo:"), keyEquivalent: "z")
+        let redoItem = editMenu.addItem(withTitle: L("重做"), action: NSSelectorFromString("redo:"), keyEquivalent: "z")
         redoItem.keyEquivalentModifierMask = [.command, .shift]
         editMenu.addItem(.separator())
-        editMenu.addItem(withTitle: "剪切", action: NSSelectorFromString("cut:"), keyEquivalent: "x")
-        editMenu.addItem(withTitle: "复制", action: NSSelectorFromString("copy:"), keyEquivalent: "c")
-        editMenu.addItem(withTitle: "粘贴", action: NSSelectorFromString("paste:"), keyEquivalent: "v")
-        editMenu.addItem(withTitle: "全选", action: NSSelectorFromString("selectAll:"), keyEquivalent: "a")
+        editMenu.addItem(withTitle: L("剪切"), action: NSSelectorFromString("cut:"), keyEquivalent: "x")
+        editMenu.addItem(withTitle: L("复制"), action: NSSelectorFromString("copy:"), keyEquivalent: "c")
+        editMenu.addItem(withTitle: L("粘贴"), action: NSSelectorFromString("paste:"), keyEquivalent: "v")
+        editMenu.addItem(withTitle: L("全选"), action: NSSelectorFromString("selectAll:"), keyEquivalent: "a")
         editMenuItem.submenu = editMenu
 
         NSApp.mainMenu = mainMenu
@@ -144,26 +150,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         let menu = NSMenu()
         menu.delegate = self
 
-        let openItem = NSMenuItem(title: "打开面板", action: #selector(togglePanelAction), keyEquivalent: "")
+        let openItem = NSMenuItem(title: L("打开面板"), action: #selector(togglePanelAction), keyEquivalent: "")
         openItem.target = self
         menu.addItem(openItem)
 
-        let permissionItem = NSMenuItem(title: "⚠︎ 辅助功能权限未开启…", action: #selector(openPermissionAction), keyEquivalent: "")
+        let permissionItem = NSMenuItem(title: L("⚠︎ 辅助功能权限未开启…"), action: #selector(openPermissionAction), keyEquivalent: "")
         permissionItem.target = self
         menu.addItem(permissionItem)
         permissionWarningItem = permissionItem
 
-        let settingsItem = NSMenuItem(title: "设置…", action: #selector(showSettingsAction), keyEquivalent: ",")
+        let settingsItem = NSMenuItem(title: L("设置…"), action: #selector(showSettingsAction), keyEquivalent: ",")
         settingsItem.target = self
         menu.addItem(settingsItem)
 
-        let onboardingItem = NSMenuItem(title: "新手引导", action: #selector(showOnboardingAction), keyEquivalent: "")
+        let onboardingItem = NSMenuItem(title: L("新手引导"), action: #selector(showOnboardingAction), keyEquivalent: "")
         onboardingItem.target = self
         menu.addItem(onboardingItem)
 
         menu.addItem(.separator())
 
-        let quitItem = NSMenuItem(title: "退出 Slot", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        let quitItem = NSMenuItem(title: L("退出 Slot"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         quitItem.target = NSApp
         menu.addItem(quitItem)
 
@@ -187,10 +193,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
     // MARK: - Menu actions
 
+    private func refreshLocalizedChrome() {
+        if lastChromeLanguage != model.settings.language {
+            lastChromeLanguage = model.settings.language
+            setupMainMenu()
+        }
+        settingsWindow?.title = L("Slot 设置")
+        onboardingWindow?.title = L("欢迎使用 Slot")
+        permissionWarningItem?.title = L("⚠︎ 辅助功能权限未开启…")
+    }
+
     func menuNeedsUpdate(_ menu: NSMenu) {
-        guard let first = menu.items.first else { return }
-        first.title = "打开面板（\(model.settings.shortcut.displayString)）"
-        permissionWarningItem?.isHidden = model.accessibilityTrusted
+        guard menu.items.count >= 6 else { return }
+        menu.items[0].title = Lf("打开面板（%@）", model.settings.shortcut.displayString)
+        menu.items[1].title = L("⚠︎ 辅助功能权限未开启…")
+        menu.items[1].isHidden = model.accessibilityTrusted
+        menu.items[2].title = L("设置…")
+        menu.items[3].title = L("新手引导")
+        menu.items[5].title = L("退出 Slot")
     }
 
     @objc private func togglePanelAction() {
@@ -225,12 +245,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
         let alert = NSAlert()
         alert.alertStyle = .warning
-        alert.messageText = "Slot 需要辅助功能权限"
-        alert.informativeText = "全局快捷键和自动粘贴需要辅助功能权限。如果应用刚更新或重新安装，请在「系统设置 → 隐私与安全性 → 辅助功能」中重新开启 Slot。未授权时仍可从菜单栏打开面板，选择后文字会复制到剪贴板。"
-        alert.addButton(withTitle: "打开系统设置")
-        alert.addButton(withTitle: "稍后")
+        alert.messageText = L("Slot 需要辅助功能权限")
+        alert.informativeText = L("全局快捷键和自动粘贴需要辅助功能权限。如果应用刚更新或重新安装，请在「系统设置 → 隐私与安全性 → 辅助功能」中重新开启 Slot。未授权时仍可从菜单栏打开面板，选择后文字会复制到剪贴板。")
+        alert.addButton(withTitle: L("打开系统设置"))
+        alert.addButton(withTitle: L("稍后"))
         alert.showsSuppressionButton = true
-        alert.suppressionButton?.title = "不再提示"
+        alert.suppressionButton?.title = L("不再提示")
 
         NSApp.activate(ignoringOtherApps: true)
         let response = alert.runModal()
@@ -262,7 +282,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             backing: .buffered,
             defer: false
         )
-        window.title = "Slot 设置"
+        window.title = L("Slot 设置")
         window.contentView = hosting
         window.setContentSize(NSSize(width: 1040, height: 660))
         window.minSize = NSSize(width: 940, height: 600)
@@ -295,7 +315,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             backing: .buffered,
             defer: false
         )
-        window.title = "欢迎使用 Slot"
+        window.title = L("欢迎使用 Slot")
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
         window.isMovableByWindowBackground = true

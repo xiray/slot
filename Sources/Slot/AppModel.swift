@@ -6,6 +6,7 @@ import SwiftUI
 final class AppModel: ObservableObject {
     @Published var settings: AppSettings {
         didSet {
+            L10n.language = settings.language
             scheduleSave()
         }
     }
@@ -20,7 +21,8 @@ final class AppModel: ObservableObject {
     private var saveWorkItem: DispatchWorkItem?
 
     var globalPreset: AppPreset {
-        settings.presets.first(where: { $0.isGlobal }) ?? AppSettings.defaultGlobalPreset()
+        settings.presets.first(where: { $0.isGlobal })
+            ?? AppSettings.defaultGlobalPreset(language: settings.language)
     }
 
     var globalPresetID: UUID {
@@ -41,6 +43,7 @@ final class AppModel: ObservableObject {
             loaded = AppSettings()
         }
         self.settings = AppModel.normalize(loaded)
+        L10n.language = self.settings.language
     }
 
     // MARK: - Persistence
@@ -48,7 +51,7 @@ final class AppModel: ObservableObject {
     private static func normalize(_ input: AppSettings) -> AppSettings {
         var settings = input
         if !settings.presets.contains(where: { $0.isGlobal }) {
-            settings.presets.insert(AppSettings.defaultGlobalPreset(), at: 0)
+            settings.presets.insert(AppSettings.defaultGlobalPreset(language: settings.language), at: 0)
         }
         for index in settings.presets.indices {
             while settings.presets[index].slots.count < LayoutEngine.maxSlotCount {
@@ -119,7 +122,7 @@ final class AppModel: ObservableObject {
         guard let index = presetIndex(id: id) else { return nil }
         return Binding(
             get: { [weak self] in
-                guard let self else { return AppSettings.defaultGlobalPreset() }
+                guard let self else { return AppSettings.defaultGlobalPreset(language: L10n.language) }
                 if index < self.settings.presets.count {
                     return self.settings.presets[index]
                 }
@@ -150,6 +153,23 @@ final class AppModel: ObservableObject {
         guard let index = settings.presets.firstIndex(where: { $0.id == id }) else { return }
         guard !settings.presets[index].isGlobal else { return }
         settings.presets.remove(at: index)
+    }
+
+    /// Switch the interface language. If the global preset is still an untouched
+    /// default template, replace it with the matching language's default phrases.
+    func applyLanguage(_ language: AppLanguage) {
+        L10n.language = language
+        guard settings.language != language else { return }
+        var updated = settings
+        if let globalIndex = updated.presets.firstIndex(where: { $0.isGlobal }),
+           AppSettings.isDefaultGlobalTemplate(updated.presets[globalIndex]) {
+            let existingID = updated.presets[globalIndex].id
+            var replacement = AppSettings.defaultGlobalPreset(language: language)
+            replacement.id = existingID
+            updated.presets[globalIndex] = replacement
+        }
+        updated.language = language
+        settings = updated
     }
 
     func layoutGeometry(for settings: AppSettings? = nil) -> LayoutGeometry {

@@ -12,8 +12,8 @@ enum LayoutShape: String, Codable, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .rectangle: return "矩形"
-        case .circle: return "圆形"
+        case .rectangle: return L("矩形")
+        case .circle: return L("圆形")
         }
     }
 }
@@ -170,6 +170,10 @@ struct AppPreset: Codable, Identifiable, Equatable {
     }
 
     var isGlobal: Bool { bundleID == nil }
+
+    var localizedName: String {
+        isGlobal ? L("全局预设") : name
+    }
 }
 
 struct AppSettings: Codable {
@@ -183,11 +187,12 @@ struct AppSettings: Codable {
     var textColor: RGBA
     /// Visual scale of the floating panel (1.0 is the default size).
     var panelScale: Double
+    var language: AppLanguage
     var shortcut: Shortcut
     var presets: [AppPreset]
 
     enum CodingKeys: String, CodingKey {
-        case shape, rectSize, circleCount, slotColor, highlightColor, textColor, panelScale, shortcut, presets
+        case shape, rectSize, circleCount, slotColor, highlightColor, textColor, panelScale, language, shortcut, presets
     }
 
     init() {
@@ -198,8 +203,9 @@ struct AppSettings: Codable {
         self.highlightColor = AppSettings.defaultHighlightColor
         self.textColor = AppSettings.defaultTextColor
         self.panelScale = 1.0
+        self.language = AppLanguage.systemDefault
         self.shortcut = .defaultShortcut
-        self.presets = [AppSettings.defaultGlobalPreset()]
+        self.presets = [AppSettings.defaultGlobalPreset(language: AppLanguage.systemDefault)]
     }
 
     init(from decoder: Decoder) throws {
@@ -212,39 +218,85 @@ struct AppSettings: Codable {
         self.highlightColor = try container.decodeIfPresent(RGBA.self, forKey: .highlightColor) ?? AppSettings.defaultHighlightColor
         self.textColor = try container.decodeIfPresent(RGBA.self, forKey: .textColor) ?? AppSettings.defaultTextColor
         self.panelScale = min(max(try container.decodeIfPresent(Double.self, forKey: .panelScale) ?? 1.0, 0.6), 1.5)
+        self.language = try container.decodeIfPresent(AppLanguage.self, forKey: .language) ?? .chinese
         self.shortcut = try container.decodeIfPresent(Shortcut.self, forKey: .shortcut) ?? .defaultShortcut
-        self.presets = try container.decodeIfPresent([AppPreset].self, forKey: .presets) ?? [AppSettings.defaultGlobalPreset()]
+        self.presets = try container.decodeIfPresent([AppPreset].self, forKey: .presets)
+            ?? [AppSettings.defaultGlobalPreset(language: self.language)]
     }
 
     static let defaultSlotColor = RGBA(hex: 0xF4F4F6, alpha: 0.96)
     static let defaultHighlightColor = RGBA(hex: 0x4C7DFF, alpha: 1.0)
     static let defaultTextColor = RGBA(hex: 0x161618, alpha: 1.0)
 
-    static let defaultPhrases: [(String, String)] = [
-        ("hand.thumbsup.fill", "好的"),
-        ("checkmark.circle.fill", "收到"),
-        ("heart.fill", "谢谢"),
-        ("clock.fill", "稍等"),
-        ("bubble.left.fill", "在吗"),
-        ("hand.raised.fill", "不好意思"),
-        ("bolt.fill", "马上处理"),
-        ("moon.stars.fill", "晚安"),
-        ("face.smiling.fill", "哈哈哈"),
-        ("star.fill", "辛苦了"),
-        ("paperplane.fill", "发你了"),
-        ("calendar", "稍后联系"),
-        ("exclamationmark.bubble.fill", "怎么回事？"),
-        ("questionmark.circle.fill", "方便吗？"),
-        ("envelope.fill", "已发送"),
-        ("flag.fill", "我到了")
-    ]
+    static func defaultPhrases(for language: AppLanguage) -> [(String, String)] {
+        switch language {
+        case .chinese:
+            return [
+                ("hand.thumbsup.fill", "好的"),
+                ("checkmark.circle.fill", "收到"),
+                ("heart.fill", "谢谢"),
+                ("clock.fill", "稍等"),
+                ("bubble.left.fill", "在吗"),
+                ("hand.raised.fill", "不好意思"),
+                ("bolt.fill", "马上处理"),
+                ("moon.stars.fill", "晚安"),
+                ("face.smiling.fill", "哈哈哈"),
+                ("star.fill", "辛苦了"),
+                ("paperplane.fill", "发你了"),
+                ("calendar", "稍后联系"),
+                ("exclamationmark.bubble.fill", "怎么回事？"),
+                ("questionmark.circle.fill", "方便吗？"),
+                ("envelope.fill", "已发送"),
+                ("flag.fill", "我到了")
+            ]
+        case .english:
+            return [
+                ("hand.thumbsup.fill", "Sounds good"),
+                ("checkmark.circle.fill", "Got it"),
+                ("heart.fill", "Thanks"),
+                ("clock.fill", "One moment"),
+                ("bubble.left.fill", "You there?"),
+                ("hand.raised.fill", "Sorry about that"),
+                ("bolt.fill", "On it"),
+                ("moon.stars.fill", "Good night"),
+                ("face.smiling.fill", "Haha"),
+                ("star.fill", "Great job"),
+                ("paperplane.fill", "Sent"),
+                ("calendar", "Talk later"),
+                ("exclamationmark.bubble.fill", "What happened?"),
+                ("questionmark.circle.fill", "Is now okay?"),
+                ("envelope.fill", "Delivered"),
+                ("flag.fill", "I'm here")
+            ]
+        }
+    }
 
-    static func defaultGlobalPreset() -> AppPreset {
-        var slots = defaultPhrases.map { SlotContent(icon: $0.0, text: $0.1) }
+    static func defaultGlobalPreset(language: AppLanguage) -> AppPreset {
+        var slots = defaultPhrases(for: language).map { SlotContent(icon: $0.0, text: $0.1) }
         while slots.count < LayoutEngine.maxSlotCount {
             slots.append(SlotContent(icon: "square.dashed", text: ""))
         }
-        return AppPreset(bundleID: nil, name: "全局预设", slots: slots)
+        return AppPreset(
+            bundleID: nil,
+            name: language == .english ? "Global Preset" : "全局预设",
+            slots: slots
+        )
+    }
+
+    /// True if the preset is still the untouched default template for either language.
+    static func isDefaultGlobalTemplate(_ preset: AppPreset) -> Bool {
+        guard preset.isGlobal else { return false }
+        let templates: [[SlotContent]] = [
+            defaultPhrases(for: .chinese).map { SlotContent(icon: $0.0, text: $0.1) },
+            defaultPhrases(for: .english).map { SlotContent(icon: $0.0, text: $0.1) }
+        ]
+        for template in templates {
+            if preset.slots.count >= template.count &&
+                Array(preset.slots.prefix(template.count)) == template {
+                return true
+            }
+        }
+        return false
     }
 }
 

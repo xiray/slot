@@ -75,14 +75,14 @@ struct AppPickerView: View {
         VStack(spacing: 0) {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("添加应用预设")
+                    Text(L("添加应用预设"))
                         .font(.system(size: 16, weight: .bold))
-                    Text("选择应用后会自动复制全局预设，可再单独修改。")
+                    Text(L("选择应用后会自动复制全局预设，可再单独修改。"))
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
-                Button("取消") { dismiss() }
+                Button(L("取消")) { dismiss() }
                     .buttonStyle(.borderless)
             }
             .padding(.horizontal, 20)
@@ -93,7 +93,7 @@ struct AppPickerView: View {
                 Image(systemName: "magnifyingglass")
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
-                TextField("搜索应用名称或 Bundle ID", text: $searchText)
+                TextField(L("搜索应用名称或 Bundle ID"), text: $searchText)
                     .textFieldStyle(.plain)
                     .font(.system(size: 12))
             }
@@ -111,7 +111,7 @@ struct AppPickerView: View {
             if apps.isEmpty {
                 VStack(spacing: 8) {
                     ProgressView()
-                    Text("正在查找应用…")
+                    Text(L("正在查找应用…"))
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                 }
@@ -121,7 +121,7 @@ struct AppPickerView: View {
                     Image(systemName: "magnifyingglass")
                         .font(.system(size: 22))
                         .foregroundStyle(.tertiary)
-                    Text("没有找到匹配的应用，可在下方手动输入 Bundle ID")
+                    Text(L("没有找到匹配的应用，可在下方手动输入 Bundle ID"))
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                 }
@@ -147,7 +147,7 @@ struct AppPickerView: View {
                             }
                             Spacer()
                             if existingBundleIDs.contains(entry.bundleID) {
-                                Text("已添加")
+                                Text(L("已添加"))
                                     .font(.system(size: 10))
                                     .foregroundStyle(.secondary)
                                     .padding(.horizontal, 7)
@@ -166,18 +166,18 @@ struct AppPickerView: View {
             Divider()
 
             VStack(alignment: .leading, spacing: 8) {
-                Text("手动输入")
+                Text(L("手动输入"))
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(.secondary)
                 HStack(spacing: 8) {
-                    TextField("Bundle ID（例如 com.example.app）", text: $manualBundleID)
+                    TextField(L("Bundle ID（例如 com.example.app）"), text: $manualBundleID)
                         .textFieldStyle(.roundedBorder)
                         .font(.system(size: 11))
-                    TextField("显示名称（可选）", text: $manualName)
+                    TextField(L("显示名称（可选）"), text: $manualName)
                         .textFieldStyle(.roundedBorder)
                         .font(.system(size: 11))
                         .frame(width: 130)
-                    Button("添加") {
+                    Button(L("添加")) {
                         let bundleID = manualBundleID.trimmingCharacters(in: .whitespacesAndNewlines)
                         guard !bundleID.isEmpty else { return }
                         let name = manualName.trimmingCharacters(in: .whitespacesAndNewlines)

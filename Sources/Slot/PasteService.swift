@@ -11,12 +11,12 @@ enum PasteService {
         let ourChangeCount = pasteboard.changeCount
 
         guard trusted else {
-            Toast.shared.show("已复制到剪贴板（开启辅助功能权限后可自动粘贴）", duration: 2.2)
+            Toast.shared.show(L("已复制到剪贴板（开启辅助功能权限后可自动粘贴）"), duration: 2.2)
             return
         }
 
         guard let target, target.bundleIdentifier != Bundle.main.bundleIdentifier else {
-            Toast.shared.show("已复制到剪贴板")
+            Toast.shared.show(L("已复制到剪贴板"))
             return
         }
 

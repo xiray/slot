@@ -11,10 +11,10 @@ enum SettingsTab: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .appearance: return "外观与布局"
-        case .presets: return "预设与格子"
-        case .shortcut: return "快捷键"
-        case .permission: return "权限与使用"
+        case .appearance: return L("外观与布局")
+        case .presets: return L("预设与格子")
+        case .shortcut: return L("快捷键")
+        case .permission: return L("权限与使用")
         }
     }
 
@@ -75,7 +75,7 @@ struct SettingsView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     Text("Slot")
                         .font(.system(size: 15, weight: .bold, design: .rounded))
-                    Text("快速填入预设文字")
+                    Text(L("快速填入预设文字"))
                         .font(.system(size: 10))
                         .foregroundStyle(.secondary)
                 }
@@ -94,6 +94,8 @@ struct SettingsView: View {
                             .frame(width: 20)
                         Text(item.title)
                             .font(.system(size: 13, weight: tab == item ? .semibold : .regular))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.78)
                         Spacer()
                     }
                     .foregroundStyle(tab == item ? Color.accentColor : Color.primary.opacity(0.82))
@@ -150,9 +152,9 @@ struct AppearanceSettingsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 26) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("布局")
+                    Text(L("布局"))
                         .font(.system(size: 19, weight: .bold))
-                    Text("面板背景始终透明。矩形为 1×1 至 4×4 网格；圆形布局中心为可填写格子，周围有 0 至 9 个环绕圆点。")
+                    Text(L("面板背景始终透明。矩形为 1×1 至 4×4 网格；圆形布局中心为可填写格子，周围有 0 至 9 个环绕圆点。"))
                         .font(.system(size: 12))
                         .foregroundStyle(.secondary)
                 }
@@ -165,14 +167,14 @@ struct AppearanceSettingsView: View {
 
                 if model.settings.shape == .rectangle {
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("网格大小")
+                        Text(L("网格大小"))
                             .font(.system(size: 12, weight: .semibold))
                             .foregroundStyle(.secondary)
                         HStack(spacing: 8) {
                             ForEach(1...4, id: \.self) { size in
                                 choiceChip(
                                     title: "\(size)×\(size)",
-                                    subtitle: size * size <= 10 ? "数字键" : "方向键",
+                                    subtitle: size * size <= 10 ? L("数字键") : L("方向键"),
                                     selected: model.settings.rectSize == size
                                 ) {
                                     model.settings.rectSize = size
@@ -182,7 +184,7 @@ struct AppearanceSettingsView: View {
                     }
                 } else {
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("环绕圆点数量（中心格子固定包含）")
+                        Text(L("环绕圆点数量（中心格子固定包含）"))
                             .font(.system(size: 12, weight: .semibold))
                             .foregroundStyle(.secondary)
                         HStack(spacing: 6) {
@@ -206,7 +208,7 @@ struct AppearanceSettingsView: View {
                                 .buttonStyle(.plain)
                             }
                         }
-                        Text("共 \(model.settings.circleCount + 1) 个可填写的格子（含中心）")
+                        Text(Lf("共 %d 个可填写的格子（含中心）", model.settings.circleCount + 1))
                             .font(.system(size: 11))
                             .foregroundStyle(.secondary)
                     }
@@ -231,9 +233,9 @@ struct AppearanceSettingsView: View {
                     .font(.system(size: 20, weight: .medium))
                     .foregroundStyle(selected ? Color.accentColor : Color.primary.opacity(0.7))
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(shape == .rectangle ? "矩形布局" : "圆形布局")
+                    Text(shape == .rectangle ? L("矩形布局") : L("圆形布局"))
                         .font(.system(size: 13, weight: .semibold))
-                    Text(shape == .rectangle ? "1×1 至 4×4 网格" : "中心格子 + 0–9 个环绕圆点")
+                    Text(shape == .rectangle ? L("1×1 至 4×4 网格") : L("中心格子 + 0–9 个环绕圆点"))
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                 }
@@ -281,7 +283,7 @@ struct AppearanceSettingsView: View {
     private var sizeSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("面板大小")
+                Text(L("面板大小"))
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(.secondary)
                 Spacer()
@@ -296,17 +298,17 @@ struct AppearanceSettingsView: View {
                 step: 0.05
             )
             HStack {
-                Text("小")
+                Text(L("小"))
                     .font(.system(size: 10))
                     .foregroundStyle(.tertiary)
                 Spacer()
-                Button("恢复默认（100%）") {
+                Button(L("恢复默认（100%）")) {
                     model.settings.panelScale = 1.0
                 }
                 .buttonStyle(.link)
                 .font(.system(size: 11))
                 Spacer()
-                Text("大")
+                Text(L("大"))
                     .font(.system(size: 10))
                     .foregroundStyle(.tertiary)
             }
@@ -340,16 +342,16 @@ struct AppearanceSettingsView: View {
             .frame(width: 260, height: 260)
 
             VStack(alignment: .leading, spacing: 10) {
-                Text("当前预览")
+                Text(L("当前预览"))
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(.secondary)
-                Text("\(model.settings.shape.title) · \(geometry.slotCount) 个格子")
+                Text(Lf("%@ · %d 个格子", model.settings.shape.title, geometry.slotCount))
                     .font(.system(size: 17, weight: .bold))
-                infoRow("数字键", geometry.numberKeys.contains(where: { $0 != nil }) ? "可用（3×3 对应小键盘）" : "格子超过 10 个，使用方向键选择")
-                infoRow("方向键", "按空间方向移动高亮")
-                infoRow("中心位置", geometry.shape == .circle ? "中心格子始终存在" : (model.settings.rectSize % 2 == 1 ? "中间格子即中心" : "偶数网格以几何中心对齐"))
-                infoRow("面板背景", "完全透明，直接浮在当前桌面之上")
-                Text("可以使用右侧「预设与格子」为每个应用单独设置图标和文字。")
+                infoRow(L("数字键"), geometry.numberKeys.contains(where: { $0 != nil }) ? L("可用（3×3 对应小键盘）") : L("格子超过 10 个，使用方向键选择"))
+                infoRow(L("方向键"), L("按空间方向移动高亮"))
+                infoRow(L("中心位置"), geometry.shape == .circle ? L("中心格子始终存在") : (model.settings.rectSize % 2 == 1 ? L("中间格子即中心") : L("偶数网格以几何中心对齐")))
+                infoRow(L("面板背景"), L("完全透明，直接浮在当前桌面之上"))
+                Text(L("可以使用右侧「预设与格子」为每个应用单独设置图标和文字。"))
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -364,7 +366,7 @@ struct AppearanceSettingsView: View {
             Text(title)
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(.secondary)
-                .frame(width: 56, alignment: .leading)
+                .frame(width: 108, alignment: .leading)
             Text(value)
                 .font(.system(size: 11))
                 .foregroundStyle(.primary.opacity(0.85))
@@ -374,21 +376,21 @@ struct AppearanceSettingsView: View {
     private var colorSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("配色")
+                Text(L("配色"))
                     .font(.system(size: 16, weight: .bold))
                 Spacer()
-                Button("恢复默认配色") {
+                Button(L("恢复默认配色")) {
                     model.resetColors()
                 }
                 .buttonStyle(.link)
                 .font(.system(size: 11))
             }
             VStack(spacing: 0) {
-                colorRow("格子背景", \AppSettings.slotColor)
+                colorRow(L("格子背景"), \AppSettings.slotColor)
                 Divider()
-                colorRow("图标颜色", \AppSettings.textColor)
+                colorRow(L("图标颜色"), \AppSettings.textColor)
                 Divider()
-                colorRow("高亮 / 选中", \AppSettings.highlightColor)
+                colorRow(L("高亮 / 选中"), \AppSettings.highlightColor)
             }
             .background(
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
@@ -553,7 +555,7 @@ struct PresetsSettingsView: View {
                 HStack(spacing: 6) {
                     Image(systemName: "plus")
                         .font(.system(size: 11, weight: .semibold))
-                    Text("添加应用预设…")
+                    Text(L("添加应用预设…"))
                         .font(.system(size: 12, weight: .medium))
                     Spacer()
                 }
@@ -578,10 +580,10 @@ struct PresetsSettingsView: View {
                 PresetIconView(bundleID: preset.bundleID, size: 22)
                     .frame(width: 28, height: 28)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(preset.name)
+                    Text(preset.localizedName)
                         .font(.system(size: 12, weight: selected ? .semibold : .regular))
                         .lineLimit(1)
-                    Text(preset.isGlobal ? "未匹配应用时使用" : (preset.bundleID ?? ""))
+                    Text(preset.isGlobal ? L("未匹配应用时使用") : (preset.bundleID ?? ""))
                         .font(.system(size: 9))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -620,7 +622,7 @@ struct PresetsSettingsView: View {
                 Image(systemName: "square.grid.2x2")
                     .font(.system(size: 26))
                     .foregroundStyle(.tertiary)
-                Text("选择一个预设")
+                Text(L("选择一个预设"))
                     .font(.system(size: 13))
                     .foregroundStyle(.secondary)
             }
@@ -750,7 +752,7 @@ struct PresetEditorView: View {
                             cellSize: 38,
                             gap: 7
                         )
-                        Text("点击圆点编辑图标与文字")
+                        Text(L("点击圆点编辑图标与文字"))
                             .font(.system(size: 10))
                             .foregroundStyle(.secondary)
                     }
@@ -770,11 +772,11 @@ struct PresetEditorView: View {
         .onChange(of: model.settings.rectSize) { _ in clampSlot() }
         .onChange(of: model.settings.circleCount) { _ in clampSlot() }
         .onChange(of: selectedSlot) { _ in clampSlot() }
-        .alert("删除应用预设？", isPresented: $showDeleteConfirm) {
-            Button("取消", role: .cancel) {}
-            Button("删除", role: .destructive) { onDelete() }
+        .alert(L("删除应用预设？"), isPresented: $showDeleteConfirm) {
+            Button(L("取消"), role: .cancel) {}
+            Button(L("删除"), role: .destructive) { onDelete() }
         } message: {
-            Text("“\(preset.name)”的所有格子内容将被删除。")
+            Text(Lf("“%@”的所有格子内容将被删除。", preset.localizedName))
         }
     }
 
@@ -787,9 +789,9 @@ struct PresetEditorView: View {
                         .fill(Color.primary.opacity(0.05))
                 )
             VStack(alignment: .leading, spacing: 2) {
-                Text(preset.name)
+                Text(preset.localizedName)
                     .font(.system(size: 19, weight: .bold))
-                Text(preset.isGlobal ? "当没有匹配到应用预设时使用" : (preset.bundleID ?? ""))
+                Text(preset.isGlobal ? L("当没有匹配到应用预设时使用") : (preset.bundleID ?? ""))
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
             }
@@ -798,7 +800,7 @@ struct PresetEditorView: View {
                 Button {
                     showDeleteConfirm = true
                 } label: {
-                    Label("删除预设", systemImage: "trash")
+                    Label(L("删除预设"), systemImage: "trash")
                         .font(.system(size: 11))
                 }
                 .buttonStyle(.borderless)
@@ -814,22 +816,22 @@ struct PresetEditorView: View {
 
         return VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 8) {
-                Text("格子 \(index + 1)")
+                Text(Lf("格子 %d", index + 1))
                     .font(.system(size: 14, weight: .bold))
                 if let numberKey {
-                    Text("数字键")
+                    Text(L("数字键"))
                         .font(.system(size: 10))
                         .foregroundStyle(.secondary)
                     KeycapView(text: numberKey, fontSize: 11)
                 }
                 Spacer()
-                Text("共 \(slotCount) 个格子")
+                Text(Lf("共 %d 个格子", slotCount))
                     .font(.system(size: 10))
                     .foregroundStyle(.secondary)
             }
 
             VStack(alignment: .leading, spacing: 8) {
-                Text("图标")
+                Text(L("图标"))
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(.secondary)
                 HStack(spacing: 10) {
@@ -843,11 +845,11 @@ struct PresetEditorView: View {
                             RoundedRectangle(cornerRadius: 10, style: .continuous)
                                 .stroke(Color.primary.opacity(0.10), lineWidth: 1)
                         )
-                    TextField("SF Symbol 名称或 Emoji", text: iconBinding)
+                    TextField(L("SF Symbol 名称或 Emoji"), text: iconBinding)
                         .textFieldStyle(.roundedBorder)
                         .font(.system(size: 12))
                 }
-                Text("常用图标")
+                Text(L("常用图标"))
                     .font(.system(size: 10))
                     .foregroundStyle(.secondary)
                 LazyVGrid(columns: Array(repeating: GridItem(.fixed(30), spacing: 5), count: 8), spacing: 5) {
@@ -870,7 +872,7 @@ struct PresetEditorView: View {
                         .help(symbol)
                     }
                 }
-                Text("或选择 Emoji")
+                Text(L("或选择 Emoji"))
                     .font(.system(size: 10))
                     .foregroundStyle(.secondary)
                 LazyVGrid(columns: Array(repeating: GridItem(.fixed(30), spacing: 5), count: 8), spacing: 5) {
@@ -896,7 +898,7 @@ struct PresetEditorView: View {
             Divider()
 
             VStack(alignment: .leading, spacing: 8) {
-                Text("填入的文字")
+                Text(L("填入的文字"))
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(.secondary)
                 TextEditor(text: textBinding)
@@ -912,11 +914,11 @@ struct PresetEditorView: View {
                             .stroke(Color.primary.opacity(0.12), lineWidth: 1)
                     )
                 HStack {
-                    Text("\(slot.text.count) 字")
+                    Text(Lf("%d 字", slot.text.count))
                         .font(.system(size: 10))
                         .foregroundStyle(.secondary)
                     Spacer()
-                    Button("清空文字") {
+                    Button(L("清空文字")) {
                         var updated = readSlot()
                         updated.text = ""
                         writeSlot(updated)
@@ -971,9 +973,9 @@ struct ShortcutSettingsView: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("快捷键")
+            Text(L("快捷键"))
                 .font(.system(size: 19, weight: .bold))
-            Text("设置呼出和收起面板的全局快捷键。")
+            Text(L("设置呼出和收起面板的全局快捷键。"))
                 .font(.system(size: 12))
                 .foregroundStyle(.secondary)
         }
@@ -982,12 +984,12 @@ struct ShortcutSettingsView: View {
     @ViewBuilder
     private var recordButton: some View {
         if recorder.isRecording {
-            Button("取消录制") {
+            Button(L("取消录制")) {
                 recorder.cancel()
             }
             .buttonStyle(.bordered)
         } else {
-            Button("录制新快捷键") {
+            Button(L("录制新快捷键")) {
                 recorder.start(model: model) { newShortcut in
                     model.settings.shortcut = newShortcut
                 }
@@ -999,7 +1001,7 @@ struct ShortcutSettingsView: View {
     private var shortcutCard: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack {
-                Text("当前快捷键")
+                Text(L("当前快捷键"))
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(.secondary)
                 Spacer()
@@ -1007,7 +1009,7 @@ struct ShortcutSettingsView: View {
                     HStack(spacing: 6) {
                         ProgressView()
                             .controlSize(.small)
-                        Text("正在录制")
+                        Text(L("正在录制"))
                             .font(.system(size: 11, weight: .semibold))
                             .foregroundStyle(Color.accentColor)
                     }
@@ -1021,11 +1023,11 @@ struct ShortcutSettingsView: View {
             }
 
             if recorder.isRecording {
-                Text("请按下新的组合键…纯修饰键快捷键请松开后生效，按 Esc 取消。")
+                Text(L("请按下新的组合键…纯修饰键快捷键请松开后生效，按 Esc 取消。"))
                     .font(.system(size: 11))
                     .foregroundStyle(Color.accentColor)
             } else {
-                Text("默认是 ⌃⇧。纯修饰键快捷键至少需要两个修饰键（例如 ⌃⇧、⌥⌘）；带普通按键的快捷键至少需要 ⌘、⌃ 或 ⌥ 中的一个。")
+                Text(L("默认是 ⌃⇧。纯修饰键快捷键至少需要两个修饰键（例如 ⌃⇧、⌥⌘）；带普通按键的快捷键至少需要 ⌘、⌃ 或 ⌥ 中的一个。"))
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -1040,14 +1042,14 @@ struct ShortcutSettingsView: View {
             Divider()
 
             HStack {
-                Button("恢复默认（⌃⇧）") {
+                Button(L("恢复默认（⌃⇧）")) {
                     recorder.cancel()
                     model.settings.shortcut = .defaultShortcut
                 }
                 .buttonStyle(.borderless)
                 .font(.system(size: 11))
                 Spacer()
-                Text("快捷键对所有应用生效")
+                Text(L("快捷键对所有应用生效"))
                     .font(.system(size: 10))
                     .foregroundStyle(.secondary)
             }
@@ -1071,7 +1073,7 @@ struct ShortcutSettingsView: View {
             Image(systemName: "lightbulb.fill")
                 .font(.system(size: 13))
                 .foregroundStyle(.yellow)
-            Text("如果快捷键没有反应，请先在「权限与使用」页面开启辅助功能权限。系统保留的快捷键可能无法被 Slot 使用，换一个组合即可。")
+            Text(L("如果快捷键没有反应，请先在「权限与使用」页面开启辅助功能权限。系统保留的快捷键可能无法被 Slot 使用，换一个组合即可。"))
                 .font(.system(size: 11))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -1160,7 +1162,7 @@ final class ShortcutRecorder: ObservableObject {
             let isFunction = Self.functionKeys.contains(event.keyCode)
             let hasNonShift = flags.contains(.maskCommand) || flags.contains(.maskControl) || flags.contains(.maskAlternate)
             guard hasNonShift || (isFunction && (flags.isEmpty || flags == .maskShift)) else {
-                hint = "请至少使用 ⌘、⌃ 或 ⌥ 中的一个修饰键（功能键除外）"
+                hint = L("请至少使用 ⌘、⌃ 或 ⌥ 中的一个修饰键（功能键除外）")
                 return nil
             }
             let label = Self.keyLabel(for: event)
@@ -1180,7 +1182,7 @@ final class ShortcutRecorder: ObservableObject {
                 if count >= 2 {
                     finish(Shortcut(keyCode: nil, modifiers: normalized.rawValue, keyLabel: nil))
                 } else {
-                    hint = "纯修饰键快捷键至少需要两个键（例如 ⌃⇧）"
+                    hint = L("纯修饰键快捷键至少需要两个键（例如 ⌃⇧）")
                 }
             }
             return nil
@@ -1245,13 +1247,14 @@ struct PermissionSettingsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("权限与使用")
+                    Text(L("权限与使用"))
                         .font(.system(size: 19, weight: .bold))
-                    Text("Slot 是一个菜单栏应用，所有功能都在本机完成。")
+                    Text(L("Slot 是一个菜单栏应用，所有功能都在本机完成。"))
                         .font(.system(size: 12))
                         .foregroundStyle(.secondary)
                 }
 
+                languageCard
                 permissionCard
                 usageCard
             }
@@ -1274,14 +1277,14 @@ struct PermissionSettingsView: View {
                 .frame(width: 48, height: 48)
 
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("辅助功能权限")
+                    Text(L("辅助功能权限"))
                         .font(.system(size: 15, weight: .bold))
-                    Text(trusted ? "已授权，全局快捷键和自动粘贴可用" : "尚未授权")
+                    Text(trusted ? L("已授权，全局快捷键和自动粘贴可用") : L("尚未授权"))
                         .font(.system(size: 12))
                         .foregroundStyle(trusted ? Color.green : Color.orange)
                 }
                 Spacer()
-                Text(trusted ? "已开启" : "未开启")
+                Text(trusted ? L("已开启") : L("未开启"))
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(trusted ? Color.green : Color.orange)
                     .padding(.horizontal, 10)
@@ -1292,23 +1295,23 @@ struct PermissionSettingsView: View {
                     )
             }
 
-            Text("Slot 需要辅助功能权限来监听全局快捷键，并在你选择格子后向当前应用发送 ⌘V 自动粘贴文字。授权后即时生效，无需重启应用。")
+            Text(L("Slot 需要辅助功能权限来监听全局快捷键，并在你选择格子后向当前应用发送 ⌘V 自动粘贴文字。授权后即时生效，无需重启应用。"))
                 .font(.system(size: 12))
                 .foregroundStyle(.primary.opacity(0.82))
                 .fixedSize(horizontal: false, vertical: true)
 
             HStack(spacing: 10) {
-                Button("请求辅助功能权限") {
+                Button(L("请求辅助功能权限")) {
                     model.requestAccessibilityPermission()
                 }
                 .buttonStyle(.borderedProminent)
 
-                Button("打开系统设置") {
+                Button(L("打开系统设置")) {
                     model.openAccessibilitySettings()
                 }
                 .buttonStyle(.bordered)
 
-                Button("重新检测") {
+                Button(L("重新检测")) {
                     model.refreshPermissions()
                 }
                 .buttonStyle(.borderless)
@@ -1317,7 +1320,7 @@ struct PermissionSettingsView: View {
             }
 
             if !trusted {
-                Text("未授权时仍可通过菜单栏图标打开面板；选择格子后文字会复制到剪贴板，可手动粘贴。")
+                Text(L("未授权时仍可通过菜单栏图标打开面板；选择格子后文字会复制到剪贴板，可手动粘贴。"))
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -1334,15 +1337,61 @@ struct PermissionSettingsView: View {
         )
     }
 
+    private var languageCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text(L("界面语言"))
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                Spacer()
+                HStack(spacing: 6) {
+                    ForEach(AppLanguage.allCases) { language in
+                        let selected = model.settings.language == language
+                        Button {
+                            model.applyLanguage(language)
+                        } label: {
+                            Text(language.displayName)
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(selected ? Color.white : Color.primary.opacity(0.8))
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 5)
+                                .background(
+                                    Capsule(style: .continuous)
+                                        .fill(selected ? Color.accentColor : Color.primary.opacity(0.06))
+                                )
+                                .overlay(
+                                    Capsule(style: .continuous)
+                                        .stroke(Color.primary.opacity(0.10), lineWidth: 1)
+                                )
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+            Text(L("语言更改会立即生效。"))
+                .font(.system(size: 10))
+                .foregroundStyle(.secondary)
+        }
+        .padding(14)
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(Color(nsColor: .controlBackgroundColor).opacity(0.55))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .stroke(Color.primary.opacity(0.07), lineWidth: 1)
+        )
+    }
+
     private var usageCard: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("快速上手")
+            Text(L("快速上手"))
                 .font(.system(size: 15, weight: .bold))
 
-            usageRow(title: "呼出 / 收起面板", content: {
+            usageRow(title: L("呼出 / 收起面板"), content: {
                 ShortcutKeycaps(shortcut: model.settings.shortcut, fontSize: 12)
             })
-            usageRow(title: "移动高亮", content: {
+            usageRow(title: L("移动高亮"), content: {
                 HStack(spacing: 4) {
                     KeycapView(text: "←", fontSize: 12)
                     KeycapView(text: "↑", fontSize: 12)
@@ -1350,27 +1399,27 @@ struct PermissionSettingsView: View {
                     KeycapView(text: "→", fontSize: 12)
                 }
             })
-            usageRow(title: "数字键直接填入", content: {
-                Text("布局不超过 10 个格子时可用；3×3 对应小键盘排列")
+            usageRow(title: L("数字键直接填入"), content: {
+                Text(L("布局不超过 10 个格子时可用；3×3 对应小键盘排列"))
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
             })
-            usageRow(title: "确认并填入", content: {
+            usageRow(title: L("确认并填入"), content: {
                 HStack(spacing: 4) {
                     KeycapView(text: "Space", fontSize: 12)
                     KeycapView(text: "↩", fontSize: 12)
-                    Text("或点击格子")
+                    Text(L("或点击格子"))
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                 }
             })
-            usageRow(title: "隐藏面板", content: {
+            usageRow(title: L("隐藏面板"), content: {
                 KeycapView(text: "Esc", fontSize: 12)
             })
 
             Divider()
 
-            Text("不同应用会自动匹配专属预设，没有匹配时使用全局预设。所有设置自动保存在本机。")
+            Text(L("不同应用会自动匹配专属预设，没有匹配时使用全局预设。所有设置自动保存在本机。"))
                 .font(.system(size: 11))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -1390,7 +1439,7 @@ struct PermissionSettingsView: View {
         HStack(alignment: .center, spacing: 12) {
             Text(title)
                 .font(.system(size: 12, weight: .medium))
-                .frame(width: 130, alignment: .leading)
+                .frame(width: 156, alignment: .leading)
             content()
             Spacer(minLength: 0)
         }
