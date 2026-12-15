@@ -16,6 +16,10 @@ final class AppModel: ObservableObject {
     /// Keyboard/hover selection inside the expanded folder; `nil` means focus
     /// is still on the top-level folder slot.
     @Published var selectedFolderItemIndex: Int?
+    /// Top-left position of the root grid inside the panel window. These are
+    /// updated by `PanelController` when the folder card extends the window.
+    @Published var panelRootOrigin: CGPoint = .zero
+    @Published var folderPopupOrigin: CGPoint = .zero
     @Published var activePreset: AppPreset?
     @Published var accessibilityTrusted: Bool = AXIsProcessTrusted()
     @Published var isRecordingShortcut: Bool = false

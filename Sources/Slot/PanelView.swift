@@ -18,7 +18,16 @@ struct PanelView: View {
             return index
         }
         let popupSize = folderIndex == nil ? nil : PanelMetrics.folderPopupSize(for: settings)
-        let contentSize = PanelMetrics.panelSize(root: rootSize, folderPopup: popupSize)
+        let rootOrigin = model.panelRootOrigin
+        let popupOrigin = model.folderPopupOrigin
+        let contentSize = CGSize(
+            width: popupSize.map {
+                max(rootOrigin.x + rootSize.width, popupOrigin.x + $0.width)
+            } ?? rootSize.width,
+            height: popupSize.map {
+                max(rootOrigin.y + rootSize.height, popupOrigin.y + $0.height)
+            } ?? rootSize.height
+        )
 
         ZStack(alignment: .topLeading) {
             Color.clear
@@ -45,7 +54,10 @@ struct PanelView: View {
                 }
             }
             .frame(width: geometry.areaSize.width, height: geometry.areaSize.height)
-            .position(x: rootSize.width / 2, y: rootSize.height / 2)
+            .position(
+                x: rootOrigin.x + rootSize.width / 2,
+                y: rootOrigin.y + rootSize.height / 2
+            )
 
             if let folderIndex, let popupSize, let folder = preset.slots[safe: folderIndex] {
                 let folderGeometry = LayoutEngine.folderGeometry(for: settings)
@@ -59,14 +71,12 @@ struct PanelView: View {
                     onSelectItem: { onSelectFolderItem(folderIndex, $0) }
                 )
                 .position(
-                    x: rootSize.width + PanelMetrics.folderGap + popupSize.width / 2,
-                    y: contentSize.height / 2
+                    x: popupOrigin.x + popupSize.width / 2,
+                    y: popupOrigin.y + popupSize.height / 2
                 )
-                .transition(.opacity.combined(with: .scale(scale: 0.94, anchor: .leading)))
             }
         }
         .frame(width: contentSize.width, height: contentSize.height, alignment: .topLeading)
-        .animation(.spring(response: 0.24, dampingFraction: 0.84), value: folderIndex)
     }
 }
 
@@ -181,24 +191,29 @@ struct FolderPopupView: View {
         let items = folder.folderItems ?? []
         let textColor = settings.textColor.color
         let highlight = settings.highlightColor.color
+        let scale = PanelMetrics.folderScale(for: settings)
+        let padding = PanelMetrics.folderPadding * scale
+        let headerHeight = PanelMetrics.folderHeaderHeight * scale
+        let headerSpacing = PanelMetrics.folderHeaderSpacing * scale
+        let typeScale = max(scale, 0.82)
 
-        VStack(alignment: .leading, spacing: PanelMetrics.folderHeaderSpacing) {
+        VStack(alignment: .leading, spacing: headerSpacing) {
             HStack(spacing: 6) {
                 Image(systemName: "folder.fill")
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.system(size: 11 * typeScale, weight: .semibold))
                     .foregroundStyle(highlight)
                 Text(folder.trimmedLabel.isEmpty ? L("文件夹") : folder.trimmedLabel)
-                    .font(.system(size: 11, weight: .bold, design: .rounded))
+                    .font(.system(size: 11 * typeScale, weight: .bold, design: .rounded))
                     .foregroundStyle(textColor)
                     .lineLimit(1)
                 Spacer(minLength: 4)
                 Text(L("→ / ↩ 进入 · Esc 返回"))
-                    .font(.system(size: 8.5, weight: .medium))
+                    .font(.system(size: 8.5 * typeScale, weight: .medium))
                     .foregroundStyle(textColor.opacity(0.56))
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
             }
-            .frame(height: PanelMetrics.folderHeaderHeight)
+            .frame(height: headerHeight)
 
             ZStack {
                 ForEach(geometry.centers.indices, id: \.self) { index in
@@ -216,7 +231,7 @@ struct FolderPopupView: View {
             }
             .frame(width: geometry.areaSize.width, height: geometry.areaSize.height)
         }
-        .padding(PanelMetrics.folderPadding)
+        .padding(padding)
         .frame(width: popupSize.width, height: popupSize.height, alignment: .topLeading)
         .background(
             RoundedRectangle(cornerRadius: 20, style: .continuous)

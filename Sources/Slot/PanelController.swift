@@ -14,9 +14,13 @@ final class PanelController: NSObject {
     private(set) var isShown = false
     private var animationGeneration = 0
     private var previousApp: NSRunningApplication?
-    /// Top-left anchored origin of the root panel. The expanded folder extends
-    /// to the right and downward without moving the root grid.
+    /// Bottom-left origin of the root panel's screen frame. The window grows
+    /// around this frame in whichever direction the expanded folder needs, while
+    /// the root grid stays at the same screen position.
     private var baseOrigin: NSPoint = .zero
+    /// Visible screen area captured when the panel opened, used to keep the
+    /// folder card beside its folder and fully on-screen.
+    private var panelVisibleFrame: NSRect = .zero
     /// A stationary pointer can receive another SwiftUI hover callback when the
     /// popup appears under it. Suppress those callbacks after a key press until
     /// the pointer actually moves, so keyboard focus is not stolen back.
@@ -91,11 +95,14 @@ final class PanelController: NSObject {
         let size = PanelMetrics.windowSize(for: geometry)
         let screen = screenForMouse()
         let visible = screen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+        panelVisibleFrame = visible
         let origin = NSPoint(
             x: round(visible.midX - size.width / 2),
             y: round(visible.midY - size.height / 2)
         )
         baseOrigin = origin
+        model.panelRootOrigin = .zero
+        model.folderPopupOrigin = .zero
         window.setFrame(NSRect(origin: origin, size: size), display: false)
         if let contentView = window.contentView {
             contentView.layoutSubtreeIfNeeded()
@@ -171,6 +178,8 @@ final class PanelController: NSObject {
             self.window.contentView?.layer?.transform = CATransform3DIdentity
             self.model.expandedFolderIndex = nil
             self.model.selectedFolderItemIndex = nil
+            self.model.panelRootOrigin = .zero
+            self.model.folderPopupOrigin = .zero
             completion?()
         }
     }
@@ -198,7 +207,7 @@ final class PanelController: NSObject {
         model.expandedFolderIndex = folderIndex
         model.selectedFolderItemIndex = itemIndex
         if needsResize {
-            updateWindowFrame(animated: true)
+            updateWindowFrame()
         }
     }
 
@@ -238,7 +247,7 @@ final class PanelController: NSObject {
         if previousIndex != model.selectedIndex
             || previousExpanded != model.expandedFolderIndex
             || previousItem != model.selectedFolderItemIndex {
-            updateWindowFrame(animated: true)
+            updateWindowFrame()
         }
     }
 
@@ -252,7 +261,7 @@ final class PanelController: NSObject {
         let itemCount = preset.slots[index].folderItems?.count ?? 0
         model.selectedFolderItemIndex = focusFirstItem && itemCount > 0 ? 0 : nil
         if previousExpanded != model.expandedFolderIndex || previousItem != model.selectedFolderItemIndex {
-            updateWindowFrame(animated: true)
+            updateWindowFrame()
         }
     }
 
@@ -409,7 +418,7 @@ final class PanelController: NSObject {
             } else if model.expandedFolderIndex != nil {
                 model.expandedFolderIndex = nil
                 model.selectedFolderItemIndex = nil
-                updateWindowFrame(animated: true)
+                updateWindowFrame()
             } else {
                 hide()
             }
@@ -494,30 +503,28 @@ final class PanelController: NSObject {
 
     // MARK: - Monitors & helpers
 
-    private func updateWindowFrame(animated: Bool) {
+    /// Resize/reposition the window around the root and the anchored folder
+    /// card. The frame is applied without AppKit animation so the root grid
+    /// stays at exactly the same screen position while the card changes sides.
+    private func updateWindowFrame() {
         guard isShown else { return }
         let geometry = LayoutEngine.geometry(for: model.settings)
         let rootSize = PanelMetrics.windowSize(for: geometry)
         let preset = model.activePreset ?? model.globalPreset
         let hasOpenFolder = model.expandedFolderIndex.flatMap { preset.slots[safe: $0] }?.isFolder == true
         let popupSize = hasOpenFolder ? PanelMetrics.folderPopupSize(for: model.settings) : nil
-        let contentSize = PanelMetrics.panelSize(root: rootSize, folderPopup: popupSize)
-        let frame = NSRect(
-            x: baseOrigin.x,
-            y: baseOrigin.y + rootSize.height - contentSize.height,
-            width: contentSize.width,
-            height: contentSize.height
+        let presentation = PanelMetrics.presentation(
+            rootFrame: NSRect(origin: baseOrigin, size: rootSize),
+            rootGeometry: geometry,
+            folderIndex: hasOpenFolder ? model.expandedFolderIndex : nil,
+            popupSize: popupSize,
+            visibleFrame: panelVisibleFrame
         )
+        let frame = presentation.windowFrame
+        model.panelRootOrigin = presentation.rootOrigin
+        model.folderPopupOrigin = presentation.popupOrigin ?? .zero
         guard !window.frame.equalTo(frame) else { return }
-        if animated, window.isVisible {
-            NSAnimationContext.runAnimationGroup { context in
-                context.duration = 0.18
-                context.timingFunction = CAMediaTimingFunction(name: .easeOut)
-                window.animator().setFrame(frame, display: true)
-            }
-        } else {
-            window.setFrame(frame, display: true)
-        }
+        window.setFrame(frame, display: true)
     }
 
     private func installMonitors() {

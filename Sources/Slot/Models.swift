@@ -247,6 +247,9 @@ struct AppSettings: Codable {
     var textColor: RGBA
     /// Visual scale of the floating panel (1.0 is the default size).
     var panelScale: Double
+    /// Visual scale of the expanded folder card, independent of the root panel.
+    /// When missing in an older settings file it inherits `panelScale`.
+    var folderScale: Double
     var language: AppLanguage
     var shortcut: Shortcut
     var presets: [AppPreset]
@@ -255,7 +258,7 @@ struct AppSettings: Codable {
     var restoreClipboard: Bool
 
     enum CodingKeys: String, CodingKey {
-        case shape, rectSize, circleCount, slotColor, highlightColor, textColor, panelScale, language, shortcut, presets, restoreClipboard
+        case shape, rectSize, circleCount, slotColor, highlightColor, textColor, panelScale, folderScale, language, shortcut, presets, restoreClipboard
     }
 
     init() {
@@ -266,6 +269,7 @@ struct AppSettings: Codable {
         self.highlightColor = AppSettings.defaultHighlightColor
         self.textColor = AppSettings.defaultTextColor
         self.panelScale = 1.0
+        self.folderScale = 1.0
         self.language = AppLanguage.systemDefault
         self.shortcut = .defaultShortcut
         self.presets = [AppSettings.defaultGlobalPreset(language: AppLanguage.systemDefault)]
@@ -281,7 +285,9 @@ struct AppSettings: Codable {
         self.slotColor = try container.decodeIfPresent(RGBA.self, forKey: .slotColor) ?? AppSettings.defaultSlotColor
         self.highlightColor = try container.decodeIfPresent(RGBA.self, forKey: .highlightColor) ?? AppSettings.defaultHighlightColor
         self.textColor = try container.decodeIfPresent(RGBA.self, forKey: .textColor) ?? AppSettings.defaultTextColor
-        self.panelScale = min(max(try container.decodeIfPresent(Double.self, forKey: .panelScale) ?? 1.0, 0.6), 1.5)
+        let panelScale = min(max(try container.decodeIfPresent(Double.self, forKey: .panelScale) ?? 1.0, 0.6), 1.5)
+        self.panelScale = panelScale
+        self.folderScale = min(max(try container.decodeIfPresent(Double.self, forKey: .folderScale) ?? panelScale, 0.6), 1.5)
         self.language = try container.decodeIfPresent(AppLanguage.self, forKey: .language) ?? .chinese
         self.shortcut = try container.decodeIfPresent(Shortcut.self, forKey: .shortcut) ?? .defaultShortcut
         self.presets = try container.decodeIfPresent([AppPreset].self, forKey: .presets)
@@ -403,6 +409,7 @@ enum LayoutEngine {
     static let folderGap: CGFloat = 8
 
     static let panelScaleRange: ClosedRange<Double> = 0.6...1.5
+    static let folderScaleRange: ClosedRange<Double> = 0.6...1.5
 
     static func geometry(for settings: AppSettings, cellSize: CGFloat? = nil, gap: CGFloat? = nil) -> LayoutGeometry {
         let scale = CGFloat(min(max(settings.panelScale, panelScaleRange.lowerBound), panelScaleRange.upperBound))
@@ -420,7 +427,7 @@ enum LayoutEngine {
     /// The expanded folder is always a flat 4×4 grid. Folders cannot contain
     /// other folders, so one geometry is enough for every expanded folder.
     static func folderGeometry(for settings: AppSettings) -> LayoutGeometry {
-        let scale = CGFloat(min(max(settings.panelScale, panelScaleRange.lowerBound), panelScaleRange.upperBound))
+        let scale = CGFloat(min(max(settings.folderScale, folderScaleRange.lowerBound), folderScaleRange.upperBound))
         return geometry(
             shape: .rectangle,
             rectSize: folderColumns,
@@ -557,29 +564,207 @@ enum LayoutEngine {
 
 enum PanelMetrics {
     static let shadowPadding: CGFloat = 22
-    static let folderGap: CGFloat = 16
+    static let folderGap: CGFloat = 12
     static let folderPadding: CGFloat = 14
     static let folderHeaderHeight: CGFloat = 26
     static let folderHeaderSpacing: CGFloat = 6
+    static let folderScreenMargin: CGFloat = 8
 
     static func windowSize(for geometry: LayoutGeometry) -> CGSize {
         let padding = max(shadowPadding, geometry.cellSize * 0.40)
         return CGSize(width: geometry.areaSize.width + padding * 2, height: geometry.areaSize.height + padding * 2)
     }
 
+    static func folderScale(for settings: AppSettings) -> CGFloat {
+        CGFloat(min(max(settings.folderScale, LayoutEngine.folderScaleRange.lowerBound), LayoutEngine.folderScaleRange.upperBound))
+    }
+
     static func folderPopupSize(for settings: AppSettings) -> CGSize {
         let area = LayoutEngine.folderGeometry(for: settings).areaSize
+        let scale = folderScale(for: settings)
         return CGSize(
-            width: area.width + folderPadding * 2,
-            height: area.height + folderPadding * 2 + folderHeaderHeight + folderHeaderSpacing
+            width: area.width + folderPadding * 2 * scale,
+            height: area.height + (folderPadding * 2 + folderHeaderHeight + folderHeaderSpacing) * scale
         )
     }
 
-    static func panelSize(root: CGSize, folderPopup: CGSize?) -> CGSize {
-        guard let folderPopup else { return root }
-        return CGSize(
-            width: root.width + folderGap + folderPopup.width,
-            height: max(root.height, folderPopup.height)
+}
+
+/// Screen placement of the root panel plus an optional expanded folder.
+/// `rootOrigin` and `popupOrigin` are top-left coordinates inside the window,
+/// ready to be used directly by the SwiftUI `topLeading` layout.
+struct PanelPresentation: Equatable {
+    let windowFrame: NSRect
+    let rootOrigin: CGPoint
+    let popupOrigin: CGPoint?
+    let popupSize: CGSize?
+}
+
+extension PanelMetrics {
+    private enum PopupSide {
+        case left, right, above, below
+    }
+
+    /// Place the folder card next to the folder cell itself, on the side facing
+    /// away from the root center. The card is clamped to the screen; if no
+    /// outside space is available it falls back to a nearby overlay.
+    static func presentation(
+        rootFrame: NSRect,
+        rootGeometry: LayoutGeometry,
+        folderIndex: Int?,
+        popupSize: CGSize?,
+        visibleFrame: NSRect
+    ) -> PanelPresentation {
+        guard let folderIndex,
+              let popupSize,
+              rootGeometry.centers.indices.contains(folderIndex) else {
+            return PanelPresentation(
+                windowFrame: rootFrame,
+                rootOrigin: .zero,
+                popupOrigin: nil,
+                popupSize: nil
+            )
+        }
+
+        let center = rootGeometry.centers[folderIndex]
+        // `centers` are relative to the layout area, which is centered inside
+        // the root window's shadow padding. Convert into the root window frame.
+        let areaInsetX = (rootFrame.width - rootGeometry.areaSize.width) / 2
+        let areaInsetY = (rootFrame.height - rootGeometry.areaSize.height) / 2
+        let folderRect = NSRect(
+            x: rootFrame.minX + areaInsetX + center.x - rootGeometry.cellSize / 2,
+            y: rootFrame.maxY - areaInsetY - center.y - rootGeometry.cellSize / 2,
+            width: rootGeometry.cellSize,
+            height: rootGeometry.cellSize
         )
+        let popupRect = anchoredPopupRect(
+            folderRect: folderRect,
+            rootFrame: rootFrame,
+            popupSize: popupSize,
+            visibleFrame: visibleFrame
+        )
+        let union = rootFrame.union(popupRect)
+        return PanelPresentation(
+            windowFrame: union,
+            rootOrigin: CGPoint(
+                x: rootFrame.minX - union.minX,
+                y: union.maxY - rootFrame.maxY
+            ),
+            popupOrigin: CGPoint(
+                x: popupRect.minX - union.minX,
+                y: union.maxY - popupRect.maxY
+            ),
+            popupSize: popupSize
+        )
+    }
+
+    private static func anchoredPopupRect(
+        folderRect: NSRect,
+        rootFrame: NSRect,
+        popupSize: CGSize,
+        visibleFrame: NSRect
+    ) -> NSRect {
+        let bounds = visibleFrame.insetBy(dx: folderScreenMargin, dy: folderScreenMargin)
+        let width = popupSize.width
+        let height = popupSize.height
+        let dx = folderRect.midX - rootFrame.midX
+        // Settings geometry uses a top-down Y axis; AppKit frames are bottom-up.
+        let dyDown = rootFrame.midY - folderRect.midY
+        let isCentered = abs(dx) < 0.5 && abs(dyDown) < 0.5
+        let preferredSides: [PopupSide]
+        if isCentered {
+            preferredSides = [.below, .right, .above, .left]
+        } else if abs(dx) >= abs(dyDown) {
+            preferredSides = dx < 0 ? [.left, .right, .above, .below] : [.right, .left, .above, .below]
+        } else {
+            preferredSides = dyDown > 0 ? [.below, .above, .left, .right] : [.above, .below, .left, .right]
+        }
+
+        for side in preferredSides {
+            let origin = popupOrigin(for: side, around: folderRect, width: width, height: height)
+            if let fitted = fittedOutside(
+                origin: origin,
+                side: side,
+                width: width,
+                height: height,
+                bounds: bounds
+            ) {
+                return fitted
+            }
+        }
+
+        // Narrow screens may not have room outside the root. Overlay the card
+        // next to the folder cell, preferring right → left → below → above.
+        for side in [PopupSide.right, .left, .below, .above] {
+            let origin = popupOrigin(for: side, around: folderRect, width: width, height: height)
+            var x = min(max(origin.x, bounds.minX), bounds.maxX - width)
+            var y = min(max(origin.y, bounds.minY), bounds.maxY - height)
+            switch side {
+            case .left:
+                guard origin.x >= bounds.minX else { continue }
+            case .right:
+                guard origin.x + width <= bounds.maxX else { continue }
+            case .above:
+                guard origin.y + height <= bounds.maxY else { continue }
+            case .below:
+                guard origin.y >= bounds.minY else { continue }
+            }
+            x = max(bounds.minX, min(x, bounds.maxX - width))
+            y = max(bounds.minY, min(y, bounds.maxY - height))
+            return NSRect(origin: CGPoint(x: x, y: y), size: popupSize)
+        }
+
+        return NSRect(
+            origin: CGPoint(
+                x: max(bounds.minX, min(folderRect.minX, bounds.maxX - width)),
+                y: max(bounds.minY, min(folderRect.minY, bounds.maxY - height))
+            ),
+            size: popupSize
+        )
+    }
+
+    private static func popupOrigin(
+        for side: PopupSide,
+        around folderRect: NSRect,
+        width: CGFloat,
+        height: CGFloat
+    ) -> CGPoint {
+        switch side {
+        case .left:
+            return CGPoint(x: folderRect.minX - folderGap - width, y: folderRect.midY - height / 2)
+        case .right:
+            return CGPoint(x: folderRect.maxX + folderGap, y: folderRect.midY - height / 2)
+        case .above:
+            return CGPoint(x: folderRect.midX - width / 2, y: folderRect.maxY + folderGap)
+        case .below:
+            return CGPoint(x: folderRect.midX - width / 2, y: folderRect.minY - folderGap - height)
+        }
+    }
+
+    private static func fittedOutside(
+        origin: CGPoint,
+        side: PopupSide,
+        width: CGFloat,
+        height: CGFloat,
+        bounds: NSRect
+    ) -> NSRect? {
+        guard width <= bounds.width, height <= bounds.height else { return nil }
+        var x = origin.x
+        var y = origin.y
+        switch side {
+        case .left:
+            guard x >= bounds.minX else { return nil }
+            y = max(bounds.minY, min(y, bounds.maxY - height))
+        case .right:
+            guard x + width <= bounds.maxX else { return nil }
+            y = max(bounds.minY, min(y, bounds.maxY - height))
+        case .above:
+            guard y + height <= bounds.maxY else { return nil }
+            x = max(bounds.minX, min(x, bounds.maxX - width))
+        case .below:
+            guard y >= bounds.minY else { return nil }
+            x = max(bounds.minX, min(x, bounds.maxX - width))
+        }
+        return NSRect(x: x, y: y, width: width, height: height)
     }
 }

@@ -222,6 +222,7 @@ struct AppearanceSettingsView: View {
                 }
 
                 sizeSection
+                folderSizeSection
                 layoutPreviewSection
                 colorSection
             }
@@ -332,6 +333,55 @@ struct AppearanceSettingsView: View {
         )
     }
 
+    private var folderSizeSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text(L("文件夹面板大小"))
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Text("\(Int((model.settings.folderScale * 100).rounded()))%")
+                    .font(.system(size: 12, weight: .semibold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(.primary)
+            }
+            Slider(
+                value: model.binding(\.folderScale),
+                in: LayoutEngine.folderScaleRange,
+                step: 0.05
+            )
+            HStack {
+                Text(L("小"))
+                    .font(.system(size: 10))
+                    .foregroundStyle(.tertiary)
+                Spacer()
+                Button(L("恢复默认（100%）")) {
+                    model.settings.folderScale = 1.0
+                }
+                .buttonStyle(.link)
+                .font(.system(size: 11))
+                Spacer()
+                Text(L("大"))
+                    .font(.system(size: 10))
+                    .foregroundStyle(.tertiary)
+            }
+            Text(L("独立于主面板大小，只影响展开后的 4×4 文件夹卡片。文件夹卡片会在文件夹所在方位就近展开，并自动保持在屏幕内。"))
+                .font(.system(size: 10))
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 11)
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(Color(nsColor: .controlBackgroundColor).opacity(0.55))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .stroke(Color.primary.opacity(0.07), lineWidth: 1)
+        )
+    }
+
     private var layoutPreviewSection: some View {
         let geometry = LayoutEngine.geometry(for: model.settings)
         return HStack(alignment: .center, spacing: 26) {
@@ -358,6 +408,7 @@ struct AppearanceSettingsView: View {
                 infoRow(L("方向键"), L("按空间方向移动高亮"))
                 infoRow(L("中心位置"), geometry.shape == .circle ? L("中心格子始终存在") : (model.settings.rectSize % 2 == 1 ? L("中间格子即中心") : L("偶数网格以几何中心对齐")))
                 infoRow(L("面板背景"), L("完全透明，直接浮在当前桌面之上"))
+                infoRow(L("文件夹"), L("在文件夹所在方位就近展开，大小可独立调整"))
                 Text(L("可以使用右侧「预设与格子」为每个应用单独设置图标和文字。"))
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)

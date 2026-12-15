@@ -8,7 +8,13 @@
 
 Slot is a small macOS menu bar utility: press a global shortcut to open a floating panel, pick a slot with the mouse or keyboard, and the saved text is inserted into the app you were using. It supports per-app presets, a searchable icon library, custom captions on icons, and one-level folders that expand on hover or when reached with the arrow keys.
 
-> Current version: **v1.2.1**. See [GitHub Releases](https://github.com/xiray/slot/releases) for downloads and full release notes.
+> Current version: **v1.3.0**. See [GitHub Releases](https://github.com/xiray/slot/releases) for downloads and full release notes.
+
+## What's new in v1.3.0
+
+- **Folders open beside the folder itself**: the folder card no longer always appears at the far right of the whole panel. A folder on the left opens to the left, one on the right opens to the right, a top-row folder opens upward, and a bottom-row folder opens downward. The root panel stays at the same screen position and the card is kept inside the visible screen area.
+- **Adjustable folder card size**: **Appearance & Layout** now has an independent **Folder card size** slider (60%–150%, default 100%). It changes only the expanded 4×4 card, not the root panel or the number of children. Older settings without this field inherit the old main-panel size on first load.
+- **Easier pointer travel**: the card sits next to the folder, so the pointer can move directly from the folder into a child slot. Keyboard navigation, layered `Esc` back-out, and click-outside dismissal are unchanged.
 
 ## Fixed in v1.2.1
 
@@ -28,10 +34,10 @@ Slot is a small macOS menu bar utility: press a global shortcut to open a floati
   - Rectangle: a 1×1 to 4×4 grid of circular buttons
   - Circle: a center slot plus 0–9 surrounding dots (8 dots plus the center by default)
 - **Global shortcut**: `⌃⇧` (Control + Shift) by default; record a new one in Settings. Modifier-only shortcuts need at least two modifiers; shortcuts with a regular key need at least one of `⌘`, `⌃`, or `⌥`.
-- **Transparent panel**: the root panel has no background plate or container; the dots float directly over the current desktop or app. An expanded folder uses its own card for its children
+- **Transparent panel**: the root panel has no background plate or container; the dots float directly over the current desktop or app. An expanded folder uses its own card, placed on the folder's side of the panel
 - **Icon library**: 377 SF Symbols and 371 Emoji with grouped browsing, Chinese/English keyword search, and manual entry
 - **Icon captions**: up to 12 characters shown under an icon; they are not inserted
-- **One-level folders**: top-level slots can become folders with custom icons and captions and up to 16 children; folders cannot be nested
+- **One-level folders**: top-level slots can become folders with custom icons and captions and up to 16 children; folders cannot be nested; the card opens beside the folder and its size is independently adjustable
 - **Ways to choose a slot**
   - Hover to highlight, click to insert
   - Hover over a folder, or move the root highlight onto it with the arrow keys, to expand it immediately
@@ -45,9 +51,9 @@ Slot is a small macOS menu bar utility: press a global shortcut to open a floati
 - **Launch at Login**: enable it in **Permissions & Help** to start Slot in the background when you log in to macOS. This is system login-item state and is not included in settings backups
 - **Settings export / import**: export the language, layout, colors, shortcut, all presets (including captions and folders), and clipboard setting to a JSON file, or restore from one
 - **English and Chinese UI**: switch at any time from Onboarding or Settings; changes take effect immediately
-- **Smooth animations**: the panel scales and fades in and out, and selection/hover and folder expansion are animated
+- **Smooth animations**: the panel scales and fades in and out, and the selected/hovered slot is highlighted
 - **Settings**
-  - **Appearance & Layout**: rectangle / circle layout, grid size, outer dot count, panel size (60%–150%, default 100%), colors
+  - **Appearance & Layout**: rectangle / circle layout, grid size, outer dot count, panel size (60%–150%, default 100%), folder card size (60%–150%, default 100%), colors
   - **Presets & Slots**: the global preset plus per-app presets, with an icon, an icon caption, and text for each slot; turn a slot into a folder and edit its 4×4 children
   - **Shortcut**: record and reset the global shortcut
   - **Permissions & Help**: Accessibility permission, interface language, clipboard protection, Launch at Login, settings import / export, and shortcut help
@@ -139,7 +145,16 @@ Controls:
 | Collapse the folder | Click outside | Press `Esc` while the folder itself is focused |
 | Hide the panel | Click outside | Press `Esc` when no folder is expanded |
 
-The expanded folder appears to the right of the root panel. The root stays where it is and the window only grows to the right. Passing over other top-level slots on the way to a child does not collapse the folder; hovering a different folder switches to it, while clicking outside or pressing `Esc` with the folder focused collapses it.
+The expanded folder appears right beside the folder on its side of the panel: left-column folders open to the left, right-column folders to the right, top-row folders upward, and bottom-row folders downward. A centered folder prefers opening downward and tries the other directions if there is no room. The root panel stays at the same screen position and the card automatically stays inside the visible screen. If one side does not fit, another direction is used; only in extreme cases does the card overlay the area next to the folder. Passing over other top-level slots on the way to a child does not collapse the folder; hovering a different folder switches to it, while clicking outside or pressing `Esc` with the folder focused collapses it.
+
+### Folder card size
+
+Drag **Appearance & Layout → Folder card size** to set the 4×4 folder card between 60% and 150% of its default size (default 100%):
+
+- It is independent of **Panel size**; changing the root panel size no longer changes the folder card.
+- Only the cell sizes, spacing, padding, and header type of the expanded card change. The folder still holds 16 children and the root panel stays the same size.
+- If an older settings file has no `folderScale`, the card inherits the previous main-panel size on first load. Resetting to 100% or adjusting the slider makes it independent from then on.
+- The card picks a direction that fits near the folder and is always kept inside the visible screen.
 
 ### Shortcut and controls reference
 
@@ -276,7 +291,7 @@ The settings file is JSON with backward-compatible fields. Here is a preset frag
 - `label` is the icon caption, up to 12 characters; a missing value behaves like an empty string.
 - A non-`null` `folderItems` array marks a folder with up to 16 entries; children never contain their own `folderItems`.
 - Unknown fields from newer versions are ignored by older readers; missing new fields use defaults.
-- A full export also includes `circleCount`, `slotColor`, `highlightColor`, `textColor`, `panelScale`, `shortcut`, and `restoreClipboard`.
+- A full export also includes `circleCount`, `slotColor`, `highlightColor`, `textColor`, `panelScale`, `folderScale`, `shortcut`, and `restoreClipboard`. `folderScale` is the independent folder-card scale (0.6–1.5, default 1.0); when missing in older files it defaults to `panelScale`.
 
 ### Development-only settings override
 
@@ -298,7 +313,7 @@ Run the automated tests:
 swift test
 ```
 
-They cover old-settings compatibility, caption/folder encoding and decoding, nested-folder cleanup, 4×4 folder geometry, expanded window sizing, and the validity and uniqueness of the built-in SF Symbol library.
+They cover old-settings compatibility, caption/folder encoding and decoding, nested-folder cleanup, 4×4 folder geometry, folder-size independence, all four anchored expansion directions and screen bounds, root/card positions inside the expanded window, and the validity and uniqueness of the built-in SF Symbol library.
 
 ## Releasing
 
