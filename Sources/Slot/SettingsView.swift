@@ -151,6 +151,8 @@ struct AppearanceSettingsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 26) {
+                LanguageChooser(model: model)
+
                 VStack(alignment: .leading, spacing: 6) {
                     Text(L("布局"))
                         .font(.system(size: 19, weight: .bold))
@@ -1254,7 +1256,7 @@ struct PermissionSettingsView: View {
                         .foregroundStyle(.secondary)
                 }
 
-                languageCard
+                LanguageChooser(model: model)
                 permissionCard
                 usageCard
             }
@@ -1337,52 +1339,6 @@ struct PermissionSettingsView: View {
         )
     }
 
-    private var languageCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text(L("界面语言"))
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(.secondary)
-                Spacer()
-                HStack(spacing: 6) {
-                    ForEach(AppLanguage.allCases) { language in
-                        let selected = model.settings.language == language
-                        Button {
-                            model.applyLanguage(language)
-                        } label: {
-                            Text(language.displayName)
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(selected ? Color.white : Color.primary.opacity(0.8))
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 5)
-                                .background(
-                                    Capsule(style: .continuous)
-                                        .fill(selected ? Color.accentColor : Color.primary.opacity(0.06))
-                                )
-                                .overlay(
-                                    Capsule(style: .continuous)
-                                        .stroke(Color.primary.opacity(0.10), lineWidth: 1)
-                                )
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-            }
-            Text(L("语言更改会立即生效。"))
-                .font(.system(size: 10))
-                .foregroundStyle(.secondary)
-        }
-        .padding(14)
-        .background(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(Color(nsColor: .controlBackgroundColor).opacity(0.55))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .stroke(Color.primary.opacity(0.07), lineWidth: 1)
-        )
-    }
-
     private var usageCard: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text(L("快速上手"))
@@ -1443,5 +1399,57 @@ struct PermissionSettingsView: View {
             content()
             Spacer(minLength: 0)
         }
+    }
+}
+
+// MARK: - Language chooser
+
+struct LanguageChooser: View {
+    @ObservedObject var model: AppModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text(L("界面语言"))
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                Spacer()
+                HStack(spacing: 6) {
+                    ForEach(AppLanguage.allCases) { language in
+                        let selected = model.settings.language == language
+                        Button {
+                            model.applyLanguage(language)
+                        } label: {
+                            Text(language.displayName)
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(selected ? Color.white : Color.primary.opacity(0.8))
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 5)
+                                .background(
+                                    Capsule(style: .continuous)
+                                        .fill(selected ? Color.accentColor : Color.primary.opacity(0.06))
+                                )
+                                .overlay(
+                                    Capsule(style: .continuous)
+                                        .stroke(Color.primary.opacity(0.10), lineWidth: 1)
+                                )
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+            Text(L("语言更改会立即生效。"))
+                .font(.system(size: 10))
+                .foregroundStyle(.secondary)
+        }
+        .padding(14)
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(Color(nsColor: .controlBackgroundColor).opacity(0.55))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .stroke(Color.primary.opacity(0.07), lineWidth: 1)
+        )
     }
 }
