@@ -17,6 +17,10 @@ final class PanelController: NSObject {
     /// Top-left anchored origin of the root panel. The expanded folder extends
     /// to the right and downward without moving the root grid.
     private var baseOrigin: NSPoint = .zero
+    /// A stationary pointer can receive another SwiftUI hover callback when the
+    /// popup appears under it. Suppress those callbacks after a key press until
+    /// the pointer actually moves, so keyboard focus is not stolen back.
+    private var hoverSuppressionLocation: NSPoint?
 
     private var keyMonitor: Any?
     private var mouseMonitor: Any?
@@ -82,6 +86,7 @@ final class PanelController: NSObject {
         model.selectedIndex = geometry.defaultSelectedIndex()
         model.expandedFolderIndex = nil
         model.selectedFolderItemIndex = nil
+        hoverSuppressionLocation = nil
 
         let size = PanelMetrics.windowSize(for: geometry)
         let screen = screenForMouse()
@@ -174,11 +179,17 @@ final class PanelController: NSObject {
 
     private func hoverRoot(index: Int) {
         guard isShown else { return }
-        applyRootSelection(index, resetFolderItemOnSameFolder: true)
+        guard acceptsHover() else { return }
+        applyRootSelection(
+            index,
+            resetFolderItemOnSameFolder: true,
+            preserveExpandedFolder: true
+        )
     }
 
     private func hoverFolderItem(folderIndex: Int, itemIndex: Int) {
         guard isShown else { return }
+        guard acceptsHover() else { return }
         let preset = model.activePreset ?? model.globalPreset
         guard preset.slots[safe: folderIndex]?.isFolder == true else { return }
         guard (preset.slots[safe: folderIndex]?.folderItems?.indices.contains(itemIndex)) == true else { return }
@@ -191,9 +202,14 @@ final class PanelController: NSObject {
         }
     }
 
-    /// Keep root focus on `index` while always expanding folders and collapsing
-    /// the previous folder when a regular slot becomes selected.
-    private func applyRootSelection(_ index: Int, resetFolderItemOnSameFolder: Bool) {
+    /// Keep root focus on `index` and expand a folder when one is selected.
+    /// `preserveExpandedFolder` lets pointer travel across root slots on its way
+    /// to the popup; keyboard navigation clears it so leaving a folder collapses it.
+    private func applyRootSelection(
+        _ index: Int,
+        resetFolderItemOnSameFolder: Bool,
+        preserveExpandedFolder: Bool
+    ) {
         let preset = model.activePreset ?? model.globalPreset
         guard preset.slots.indices.contains(index) else { return }
         let isFolder = preset.slots[index].isFolder
@@ -210,8 +226,13 @@ final class PanelController: NSObject {
                 model.selectedFolderItemIndex = nil
             }
         } else {
-            model.expandedFolderIndex = nil
             model.selectedFolderItemIndex = nil
+            // The pointer has to cross neighbouring root slots to reach the
+            // popup. Keep the folder open while it travels; keyboard navigation
+            // still collapses it as soon as focus leaves the folder.
+            if !preserveExpandedFolder {
+                model.expandedFolderIndex = nil
+            }
         }
 
         if previousIndex != model.selectedIndex
@@ -295,11 +316,11 @@ final class PanelController: NSObject {
         let geometry = LayoutEngine.geometry(for: model.settings)
         guard !geometry.centers.isEmpty else { return }
         guard geometry.centers.count > 1 else {
-            applyRootSelection(0, resetFolderItemOnSameFolder: false)
+            applyRootSelection(0, resetFolderItemOnSameFolder: false, preserveExpandedFolder: false)
             return
         }
         guard geometry.centers.indices.contains(model.selectedIndex) else {
-            applyRootSelection(0, resetFolderItemOnSameFolder: false)
+            applyRootSelection(0, resetFolderItemOnSameFolder: false, preserveExpandedFolder: false)
             return
         }
         let bestIndex = nearestIndex(
@@ -308,7 +329,11 @@ final class PanelController: NSObject {
             angleDegrees: angleDegrees
         )
         if bestIndex != model.selectedIndex {
-            applyRootSelection(bestIndex, resetFolderItemOnSameFolder: false)
+            applyRootSelection(
+                bestIndex,
+                resetFolderItemOnSameFolder: false,
+                preserveExpandedFolder: false
+            )
         }
     }
 
@@ -367,6 +392,14 @@ final class PanelController: NSObject {
     // MARK: - Keyboard
 
     private func handleKey(_ event: NSEvent) -> Bool {
+        let handled = performKeyAction(event)
+        if handled {
+            hoverSuppressionLocation = NSEvent.mouseLocation
+        }
+        return handled
+    }
+
+    private func performKeyAction(_ event: NSEvent) -> Bool {
         let modifiersAllowed = panelModifiersAllowed(event)
 
         switch event.keyCode {
@@ -436,6 +469,16 @@ final class PanelController: NSObject {
     private func panelModifiersAllowed(_ event: NSEvent) -> Bool {
         let flags = Shortcut.cgFlags(from: event.modifierFlags)
         return flags.isSubset(of: model.settings.shortcut.flagValue)
+    }
+
+    private func acceptsHover() -> Bool {
+        guard let suppressed = hoverSuppressionLocation else { return true }
+        let current = NSEvent.mouseLocation
+        if hypot(current.x - suppressed.x, current.y - suppressed.y) < 0.5 {
+            return false
+        }
+        hoverSuppressionLocation = nil
+        return true
     }
 
     private static let digitKeyCodes: [UInt16: String] = [

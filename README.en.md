@@ -8,7 +8,11 @@
 
 Slot is a small macOS menu bar utility: press a global shortcut to open a floating panel, pick a slot with the mouse or keyboard, and the saved text is inserted into the app you were using. It supports per-app presets, a searchable icon library, custom captions on icons, and one-level folders that expand on hover or when reached with the arrow keys.
 
-> Current version: **v1.2.0**. See [GitHub Releases](https://github.com/xiray/slot/releases) for downloads and full release notes.
+> Current version: **v1.2.1**. See [GitHub Releases](https://github.com/xiray/slot/releases) for downloads and full release notes.
+
+## Fixed in v1.2.1
+
+- **Folder no longer disappears after opening**: moving the pointer from a folder toward its children on the right passes over other top-level slots. Those slots no longer collapse an expanded folder, so you can hover and click its children normally. Arrow-key navigation still collapses the folder when focus leaves it.
 
 ## What's new in v1.2.0
 
@@ -132,10 +136,10 @@ Controls:
 | Focus a child | Hover over the child | Press `→`, `Space`, or `Return` while the folder is focused to enter its first child; use arrows to move |
 | Insert a child's text | Click the child | Press `Space` or `Return` while a child is highlighted |
 | Return to the folder | Move the pointer back to the folder | Press `Esc` in a child, or `←` from the first column |
-| Collapse the folder | Hover another regular slot or click outside | Press `Esc` while the folder itself is focused |
+| Collapse the folder | Click outside | Press `Esc` while the folder itself is focused |
 | Hide the panel | Click outside | Press `Esc` when no folder is expanded |
 
-The expanded folder appears to the right of the root panel. The root stays where it is and the window only grows to the right. Hovering a different regular slot collapses the previous folder.
+The expanded folder appears to the right of the root panel. The root stays where it is and the window only grows to the right. Passing over other top-level slots on the way to a child does not collapse the folder; hovering a different folder switches to it, while clicking outside or pressing `Esc` with the folder focused collapses it.
 
 ### Shortcut and controls reference
 
@@ -190,6 +194,9 @@ Make sure the slot really is a folder: its dot has a small chevron badge at the 
 
 **How do the arrow keys work inside a folder?**
 With the root folder focused, press `→`, `Space`, or `Return` to enter the first child. Use the arrow keys to move around the 4×4 children, and `Space` / `Return` to insert. `Esc`, or `←` from the first column, returns to the folder; another `Esc` collapses it.
+
+**The folder disappears when I move the pointer toward its children?**
+Update to v1.2.1 or later. Earlier versions collapsed the folder while the pointer crossed other top-level slots; hover paths no longer close an expanded folder.
 
 **The library has 377 icons — why doesn't the panel get bigger?**
 The candidate library lives in Settings. The panel is still sized by the selected layout and slot count, which you can change under **Appearance & Layout**.
