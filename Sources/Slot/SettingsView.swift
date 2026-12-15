@@ -39,6 +39,11 @@ struct SettingsView: View {
         _tab = State(initialValue: initialTab)
     }
 
+    private var versionLabel: String {
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+        return version.map { "Slot \($0)" } ?? "Slot"
+    }
+
     var body: some View {
         HStack(spacing: 0) {
             sidebar
@@ -112,7 +117,7 @@ struct SettingsView: View {
 
             Spacer()
 
-            Text("Slot 1.0.0")
+            Text(versionLabel)
                 .font(.system(size: 10))
                 .foregroundStyle(.tertiary)
                 .padding(.horizontal, 10)
