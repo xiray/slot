@@ -1276,6 +1276,7 @@ struct PermissionSettingsView: View {
 
                 LanguageChooser(model: model)
                 permissionCard
+                clipboardCard
                 launchAtLoginCard
                 backupCard
                 usageCard
@@ -1283,6 +1284,54 @@ struct PermissionSettingsView: View {
             .padding(28)
             .frame(maxWidth: 720, alignment: .leading)
         }
+    }
+
+    private var clipboardCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 10) {
+                Image(systemName: "doc.on.clipboard")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(Color.accentColor)
+                    .frame(width: 28, height: 28)
+                    .background(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(Color.accentColor.opacity(0.12))
+                    )
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(L("剪贴板"))
+                        .font(.system(size: 15, weight: .bold))
+                    Text(L("粘贴后恢复原剪贴板"))
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Toggle("", isOn: Binding(
+                    get: { model.settings.restoreClipboard },
+                    set: { model.settings.restoreClipboard = $0 }
+                ))
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .accessibilityLabel(L("粘贴后恢复原剪贴板"))
+            }
+
+            Text(L("默认开启：选格填入后，剪贴板保持原样，不会留下填入的文字。"))
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(L("关闭后，选格文字会留在剪贴板，方便手动粘贴（未开启辅助功能权限时也可用这种方式）。"))
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(22)
+        .background(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(Color(nsColor: .controlBackgroundColor).opacity(0.5))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .stroke(Color.primary.opacity(0.06), lineWidth: 1)
+        )
     }
 
     private var launchAtLoginCard: some View {
@@ -1440,7 +1489,7 @@ struct PermissionSettingsView: View {
             }
 
             if !trusted {
-                Text(L("未授权时仍可通过菜单栏图标打开面板；选择格子后文字会复制到剪贴板，可手动粘贴。"))
+                Text(L("未授权时仍可通过菜单栏图标打开面板；默认不会改动剪贴板。关闭「粘贴后恢复原剪贴板」后，选格文字会留在剪贴板，可手动粘贴。"))
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

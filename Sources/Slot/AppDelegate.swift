@@ -281,7 +281,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         let alert = NSAlert()
         alert.alertStyle = .warning
         alert.messageText = L("Slot 需要辅助功能权限")
-        alert.informativeText = L("全局快捷键和自动粘贴需要辅助功能权限。如果应用刚更新或重新安装，请在「系统设置 → 隐私与安全性 → 辅助功能」中重新开启 Slot。未授权时仍可从菜单栏打开面板，选择后文字会复制到剪贴板。")
+        alert.informativeText = L("全局快捷键和自动粘贴需要辅助功能权限。如果应用刚更新或重新安装，请在「系统设置 → 隐私与安全性 → 辅助功能」中重新开启 Slot。未授权时仍可从菜单栏打开面板，但无法自动填入文字。")
         alert.addButton(withTitle: L("打开系统设置"))
         alert.addButton(withTitle: L("稍后"))
         alert.showsSuppressionButton = true

@@ -47,7 +47,7 @@ enum L10n {
 
         // Permission alert
         "Slot 需要辅助功能权限": "Slot needs Accessibility permission",
-        "全局快捷键和自动粘贴需要辅助功能权限。如果应用刚更新或重新安装，请在「系统设置 → 隐私与安全性 → 辅助功能」中重新开启 Slot。未授权时仍可从菜单栏打开面板，选择后文字会复制到剪贴板。": "Global shortcuts and auto-paste require Accessibility permission. If the app was recently updated or reinstalled, please re-enable Slot in System Settings → Privacy & Security → Accessibility. Without permission, you can still open the panel from the menu bar; selected text will be copied to the clipboard.",
+        "全局快捷键和自动粘贴需要辅助功能权限。如果应用刚更新或重新安装，请在「系统设置 → 隐私与安全性 → 辅助功能」中重新开启 Slot。未授权时仍可从菜单栏打开面板，但无法自动填入文字。": "Global shortcuts and auto-paste require Accessibility permission. If the app was recently updated or reinstalled, please re-enable Slot in System Settings → Privacy & Security → Accessibility. Without permission, you can still open the panel from the menu bar, but text can't be inserted automatically.",
         "打开系统设置": "Open System Settings",
         "稍后": "Later",
         "不再提示": "Don't show again",
@@ -56,6 +56,8 @@ enum L10n {
         "这个格子还没有设置文字": "This slot has no text yet",
         "已复制到剪贴板（开启辅助功能权限后可自动粘贴）": "Copied to clipboard (enable Accessibility to auto-paste)",
         "已复制到剪贴板": "Copied to clipboard",
+        "需要开启辅助功能权限才能自动填入，剪贴板未改动": "Accessibility permission is needed to auto-paste; the clipboard was left unchanged.",
+        "没有可填入的应用，剪贴板未改动": "No app to paste into; the clipboard was left unchanged.",
 
         // Onboarding
         "语言": "Language",
@@ -89,7 +91,7 @@ enum L10n {
         "已授权，可以自动粘贴": "Granted — auto-paste is ready",
         "尚未授权": "Not granted yet",
         "请求辅助功能权限": "Request Accessibility Permission",
-        "未授权时仍可通过菜单栏图标打开面板；选择格子后文字会复制到剪贴板，可手动粘贴。": "Without permission you can still open the panel from the menu bar; picking a slot copies the text to the clipboard for manual pasting.",
+        "未授权时仍可通过菜单栏图标打开面板；默认不会改动剪贴板。关闭「粘贴后恢复原剪贴板」后，选格文字会留在剪贴板，可手动粘贴。": "Without permission you can still open the panel from the menu bar. The clipboard is left unchanged by default; turn off Restore the clipboard after pasting to leave the slot text on the clipboard for manual pasting.",
         "准备就绪": "You're all set",
         "按下": "Press",
         "呼出面板": "to open the panel",
@@ -195,6 +197,12 @@ enum L10n {
         "Bundle ID（例如 com.example.app）": "Bundle ID (e.g. com.example.app)",
         "显示名称（可选）": "Display name (optional)",
         "添加": "Add",
+
+        // Clipboard
+        "剪贴板": "Clipboard",
+        "粘贴后恢复原剪贴板": "Restore the clipboard after pasting",
+        "默认开启：选格填入后，剪贴板保持原样，不会留下填入的文字。": "On by default: after inserting a slot, the clipboard stays as it was and does not keep the inserted text.",
+        "关闭后，选格文字会留在剪贴板，方便手动粘贴（未开启辅助功能权限时也可用这种方式）。": "When off, the slot text stays on the clipboard for manual pasting (this also works without Accessibility permission).",
 
         // Launch at login
         "开机自动启动": "Launch at Login",

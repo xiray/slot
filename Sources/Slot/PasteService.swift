@@ -2,21 +2,31 @@ import AppKit
 import CoreGraphics
 
 enum PasteService {
-    static func paste(text: String, target: NSRunningApplication?, trusted: Bool) {
+    static func paste(text: String, target: NSRunningApplication?, trusted: Bool, restoreClipboard: Bool) {
         let pasteboard = NSPasteboard.general
-        let savedItems = copyPasteboardItems(from: pasteboard)
+        let savedItems = restoreClipboard ? copyPasteboardItems(from: pasteboard) : []
 
         pasteboard.clearContents()
         pasteboard.setString(text, forType: .string)
         let ourChangeCount = pasteboard.changeCount
 
         guard trusted else {
-            Toast.shared.show(L("已复制到剪贴板（开启辅助功能权限后可自动粘贴）"), duration: 2.2)
+            if restoreClipboard {
+                restorePasteboard(savedItems: savedItems, expectedChangeCount: ourChangeCount)
+                Toast.shared.show(L("需要开启辅助功能权限才能自动填入，剪贴板未改动"), duration: 2.4)
+            } else {
+                Toast.shared.show(L("已复制到剪贴板（开启辅助功能权限后可自动粘贴）"), duration: 2.2)
+            }
             return
         }
 
         guard let target, target.bundleIdentifier != Bundle.main.bundleIdentifier else {
-            Toast.shared.show(L("已复制到剪贴板"))
+            if restoreClipboard {
+                restorePasteboard(savedItems: savedItems, expectedChangeCount: ourChangeCount)
+                Toast.shared.show(L("没有可填入的应用，剪贴板未改动"), duration: 2.0)
+            } else {
+                Toast.shared.show(L("已复制到剪贴板"))
+            }
             return
         }
 
@@ -24,6 +34,7 @@ enum PasteService {
 
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.09) {
             postCommandV()
+            guard restoreClipboard else { return }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.75) {
                 restorePasteboard(savedItems: savedItems, expectedChangeCount: ourChangeCount)
             }
@@ -45,6 +56,8 @@ enum PasteService {
 
     private static func restorePasteboard(savedItems: [NSPasteboardItem], expectedChangeCount: Int) {
         let pasteboard = NSPasteboard.general
+        // Only restore if nothing else has changed the clipboard since our paste.
+        // If the user copied something new in the meantime, keep their new content.
         guard pasteboard.changeCount == expectedChangeCount else { return }
         pasteboard.clearContents()
         if !savedItems.isEmpty {

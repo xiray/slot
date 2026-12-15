@@ -504,7 +504,7 @@ struct OnboardingView: View {
             }
             .padding(.top, 4)
 
-            Text(L("未授权时仍可通过菜单栏图标打开面板；选择格子后文字会复制到剪贴板，可手动粘贴。"))
+            Text(L("未授权时仍可通过菜单栏图标打开面板；默认不会改动剪贴板。关闭「粘贴后恢复原剪贴板」后，选格文字会留在剪贴板，可手动粘贴。"))
                 .font(.system(size: 10))
                 .foregroundStyle(Color.white.opacity(0.38))
                 .multilineTextAlignment(.center)

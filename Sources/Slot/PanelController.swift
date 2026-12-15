@@ -190,7 +190,12 @@ final class PanelController: NSObject {
         hide { [weak self] in
             guard let self else { return }
             self.model.refreshPermissions()
-            PasteService.paste(text: text, target: target, trusted: self.model.accessibilityTrusted)
+            PasteService.paste(
+                text: text,
+                target: target,
+                trusted: self.model.accessibilityTrusted,
+                restoreClipboard: self.model.settings.restoreClipboard
+            )
         }
     }
 

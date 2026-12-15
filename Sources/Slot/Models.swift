@@ -190,9 +190,12 @@ struct AppSettings: Codable {
     var language: AppLanguage
     var shortcut: Shortcut
     var presets: [AppPreset]
+    /// Restore whatever was on the clipboard after an auto-paste so picking a
+    /// slot does not leave its text behind on the clipboard. On by default.
+    var restoreClipboard: Bool
 
     enum CodingKeys: String, CodingKey {
-        case shape, rectSize, circleCount, slotColor, highlightColor, textColor, panelScale, language, shortcut, presets
+        case shape, rectSize, circleCount, slotColor, highlightColor, textColor, panelScale, language, shortcut, presets, restoreClipboard
     }
 
     init() {
@@ -206,6 +209,7 @@ struct AppSettings: Codable {
         self.language = AppLanguage.systemDefault
         self.shortcut = .defaultShortcut
         self.presets = [AppSettings.defaultGlobalPreset(language: AppLanguage.systemDefault)]
+        self.restoreClipboard = true
     }
 
     init(from decoder: Decoder) throws {
@@ -222,6 +226,7 @@ struct AppSettings: Codable {
         self.shortcut = try container.decodeIfPresent(Shortcut.self, forKey: .shortcut) ?? .defaultShortcut
         self.presets = try container.decodeIfPresent([AppPreset].self, forKey: .presets)
             ?? [AppSettings.defaultGlobalPreset(language: self.language)]
+        self.restoreClipboard = try container.decodeIfPresent(Bool.self, forKey: .restoreClipboard) ?? true
     }
 
     static let defaultSlotColor = RGBA(hex: 0xF4F4F6, alpha: 0.96)
