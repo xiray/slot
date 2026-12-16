@@ -8,10 +8,11 @@
 
 Slot is a small macOS menu bar utility: press a global shortcut to open a floating panel, pick a slot with the mouse or keyboard, and the saved text is inserted into the app you were using. It supports per-app presets, a searchable icon library, custom captions on icons, and one-level folders that expand on hover or when reached with the arrow keys.
 
-> Current version: **v1.4.0**. See [GitHub Releases](https://github.com/xiray/slot/releases) for downloads and full release notes.
+> Current version: **v1.4.1**. See [GitHub Releases](https://github.com/xiray/slot/releases) for downloads and full release notes.
 
 ## Contents
 
+- [What's new in v1.4.1](#whats-new-in-v141)
 - [What's new in v1.4.0](#whats-new-in-v140)
 - [What's new in v1.3.0](#whats-new-in-v130)
 - [Features](#features)
@@ -22,6 +23,10 @@ Slot is a small macOS menu bar utility: press a global shortcut to open a floati
 - [Build from source](#build-from-source)
 - [Releasing](#releasing)
 - [Project structure](#project-structure)
+
+## What's new in v1.4.1
+
+- **Softer panel motion**: opening and closing are slower and scale much less (open goes from 0.965 to 1 instead of 0.86 to 1; close goes from 1 to 0.975 instead of 1 to 0.90). A soft ease-out/ease-in curve drives scale and fade together, so the panel no longer pops in or vanishes abruptly.
 
 ## What's new in v1.4.0
 
