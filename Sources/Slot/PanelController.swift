@@ -119,22 +119,27 @@ final class PanelController: NSObject {
         animationGeneration += 1
         let generation = animationGeneration
 
-        window.alphaValue = 0
+        if let layer = window.contentView?.layer {
+            layer.removeAllAnimations()
+            // Start from the animation's first frame before the window is
+            // ordered front, so no full-opacity frame can flash.
+            setLayerContentState(scale: PanelMotion.showScale, opacity: 0)
+        }
+        window.alphaValue = 1
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
 
         if let layer = window.contentView?.layer {
-            let scale = CABasicAnimation(keyPath: "transform.scale")
-            scale.fromValue = 0.86
-            scale.toValue = 1.0
-            scale.duration = 0.24
-            scale.timingFunction = CAMediaTimingFunction(name: .easeOut)
-            layer.add(scale, forKey: "slotShowScale")
-        }
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = 0.22
-            context.timingFunction = CAMediaTimingFunction(name: .easeOut)
-            window.animator().alphaValue = 1
+            setLayerContentState(scale: 1, opacity: 1)
+            addPanelAnimation(
+                scaleFrom: PanelMotion.showScale,
+                scaleTo: 1,
+                opacityFrom: 0,
+                opacityTo: 1,
+                duration: PanelMotion.showDuration,
+                timing: PanelMotion.showTiming,
+                fillForwards: false
+            )
         }
 
         installMonitors()
@@ -154,34 +159,87 @@ final class PanelController: NSObject {
 
         if let layer = window.contentView?.layer {
             layer.removeAllAnimations()
-            let scale = CABasicAnimation(keyPath: "transform.scale")
-            scale.fromValue = 1.0
-            scale.toValue = 0.90
-            scale.duration = 0.15
-            scale.timingFunction = CAMediaTimingFunction(name: .easeIn)
-            scale.fillMode = .forwards
-            scale.isRemovedOnCompletion = false
-            layer.add(scale, forKey: "slotHideScale")
-            layer.transform = CATransform3DMakeScale(0.90, 0.90, 1)
-        }
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = 0.15
-            context.timingFunction = CAMediaTimingFunction(name: .easeIn)
-            window.animator().alphaValue = 0
+            setLayerContentState(scale: PanelMotion.hideScale, opacity: 0)
+            addPanelAnimation(
+                scaleFrom: 1,
+                scaleTo: PanelMotion.hideScale,
+                opacityFrom: 1,
+                opacityTo: 0,
+                duration: PanelMotion.hideDuration,
+                timing: PanelMotion.hideTiming,
+                fillForwards: true
+            )
         }
 
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.17) { [weak self] in
+        DispatchQueue.main.asyncAfter(deadline: .now() + PanelMotion.hideDuration + 0.02) { [weak self] in
             guard let self, self.animationGeneration == generation else { return }
             self.window.orderOut(nil)
             self.window.alphaValue = 1
-            self.window.contentView?.layer?.removeAllAnimations()
-            self.window.contentView?.layer?.transform = CATransform3DIdentity
+            if let layer = self.window.contentView?.layer {
+                layer.removeAllAnimations()
+                layer.transform = CATransform3DIdentity
+                layer.opacity = 1
+            }
             self.model.expandedFolderIndex = nil
             self.model.selectedFolderItemIndex = nil
             self.model.panelRootOrigin = .zero
             self.model.folderPopupOrigin = .zero
             completion?()
         }
+    }
+
+    // MARK: - Panel motion
+
+    /// Gentle open/close motion. The scale range is deliberately small and the
+    /// duration long enough that the panel settles into view instead of
+    /// popping in. Both properties animate together with the same curve so
+    /// the fade never finishes noticeably before the scale.
+    private enum PanelMotion {
+        static let showDuration: CFTimeInterval = 0.38
+        static let showScale: CGFloat = 0.965
+        static let hideDuration: CFTimeInterval = 0.26
+        static let hideScale: CGFloat = 0.975
+        /// easeOutQuad: a soft start and a long deceleration, so the panel
+        /// never snaps into place.
+        static let showTiming = CAMediaTimingFunction(controlPoints: 0.25, 0.46, 0.45, 0.94)
+        /// easeInQuad: lingers briefly before fading away instead of vanishing.
+        static let hideTiming = CAMediaTimingFunction(controlPoints: 0.55, 0.085, 0.68, 0.53)
+    }
+
+    private func setLayerContentState(scale: CGFloat, opacity: Float) {
+        guard let layer = window.contentView?.layer else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        layer.transform = CATransform3DMakeScale(scale, scale, 1)
+        layer.opacity = opacity
+        CATransaction.commit()
+    }
+
+    private func addPanelAnimation(
+        scaleFrom: CGFloat,
+        scaleTo: CGFloat,
+        opacityFrom: Float,
+        opacityTo: Float,
+        duration: CFTimeInterval,
+        timing: CAMediaTimingFunction,
+        fillForwards: Bool
+    ) {
+        guard let layer = window.contentView?.layer else { return }
+        let scale = CABasicAnimation(keyPath: "transform.scale")
+        scale.fromValue = scaleFrom
+        scale.toValue = scaleTo
+
+        let fade = CABasicAnimation(keyPath: "opacity")
+        fade.fromValue = opacityFrom
+        fade.toValue = opacityTo
+
+        let group = CAAnimationGroup()
+        group.animations = [scale, fade]
+        group.duration = duration
+        group.timingFunction = timing
+        group.fillMode = .forwards
+        group.isRemovedOnCompletion = !fillForwards
+        layer.add(group, forKey: "slotPanelTransition")
     }
 
     // MARK: - Selection
