@@ -6,6 +6,8 @@ struct PanelView: View {
     let onHover: (Int) -> Void
     let onSelectFolderItem: (Int, Int) -> Void
     let onHoverFolderItem: (Int, Int) -> Void
+    let onSelectSubfolderItem: (Int, Int, Int) -> Void
+    let onHoverSubfolderItem: (Int, Int, Int) -> Void
     let onDismiss: () -> Void
 
     var body: some View {
@@ -20,15 +22,31 @@ struct PanelView: View {
         }
         let openFolder = folderIndex.flatMap { preset.slots[safe: $0] }
         let popupSize = openFolder.map { PanelMetrics.folderPopupSize(for: settings, folder: $0) }
+        let subfolderItemIndex: Int? = folderIndex.flatMap { folderIndex in
+            guard let folder = preset.slots[safe: folderIndex],
+                  let itemIndex = model.expandedSubfolderItemIndex,
+                  let child = folder.folderItems?[safe: itemIndex],
+                  child.isFolder, !child.visibleFolderItems.isEmpty else { return nil }
+            return itemIndex
+        }
+        let openSubfolder = subfolderItemIndex.flatMap { index in
+            folderIndex.flatMap { preset.slots[safe: $0]?.folderItems?[safe: index] }
+        }
+        let subfolderPopupSize = openSubfolder.map { PanelMetrics.folderPopupSize(for: settings, folder: $0) }
         let rootOrigin = model.panelRootOrigin
         let popupOrigin = model.folderPopupOrigin
+        let subfolderPopupOrigin = model.subfolderPopupOrigin
         let contentSize = CGSize(
-            width: popupSize.map {
-                max(rootOrigin.x + rootSize.width, popupOrigin.x + $0.width)
-            } ?? rootSize.width,
-            height: popupSize.map {
-                max(rootOrigin.y + rootSize.height, popupOrigin.y + $0.height)
-            } ?? rootSize.height
+            width: max(
+                rootOrigin.x + rootSize.width,
+                popupSize.map { popupOrigin.x + $0.width } ?? 0,
+                subfolderPopupSize.map { subfolderPopupOrigin.x + $0.width } ?? 0
+            ),
+            height: max(
+                rootOrigin.y + rootSize.height,
+                popupSize.map { popupOrigin.y + $0.height } ?? 0,
+                subfolderPopupSize.map { subfolderPopupOrigin.y + $0.height } ?? 0
+            )
         )
 
         ZStack(alignment: .topLeading) {
@@ -78,12 +96,40 @@ struct PanelView: View {
                     rawIndices: entries.map(\.index),
                     selectedItemIndex: model.selectedFolderItemIndex,
                     popupSize: popupSize,
+                    expandedItemIndex: subfolderItemIndex,
                     onHoverItem: { onHoverFolderItem(folderIndex, $0) },
                     onSelectItem: { onSelectFolderItem(folderIndex, $0) }
                 )
                 .position(
                     x: popupOrigin.x + popupSize.width / 2,
                     y: popupOrigin.y + popupSize.height / 2
+                )
+            }
+
+            if let folderIndex, let subfolderItemIndex,
+               let subfolderPopupSize, let subfolder = openSubfolder {
+                let subfolderGeometry = LayoutEngine.folderVisibleGeometry(for: subfolder, settings: settings)
+                    ?? LayoutEngine.folderGridGeometry(
+                        capacity: 1,
+                        columns: 1,
+                        cellSize: LayoutEngine.folderCellSize,
+                        gap: LayoutEngine.folderGap
+                    )
+                let entries = subfolder.visibleFolderEntries
+                FolderPopupView(
+                    folder: subfolder,
+                    geometry: subfolderGeometry,
+                    settings: settings,
+                    visibleItems: entries.map(\.item),
+                    rawIndices: entries.map(\.index),
+                    selectedItemIndex: model.selectedSubfolderItemIndex,
+                    popupSize: subfolderPopupSize,
+                    onHoverItem: { onHoverSubfolderItem(folderIndex, subfolderItemIndex, $0) },
+                    onSelectItem: { onSelectSubfolderItem(folderIndex, subfolderItemIndex, $0) }
+                )
+                .position(
+                    x: subfolderPopupOrigin.x + subfolderPopupSize.width / 2,
+                    y: subfolderPopupOrigin.y + subfolderPopupSize.height / 2
                 )
             }
         }
@@ -197,6 +243,7 @@ struct FolderPopupView: View {
     let rawIndices: [Int]
     let selectedItemIndex: Int?
     let popupSize: CGSize
+    var expandedItemIndex: Int? = nil
     let onHoverItem: (Int) -> Void
     let onSelectItem: (Int) -> Void
 
@@ -236,6 +283,7 @@ struct FolderPopupView: View {
                     PanelSlotView(
                         content: item,
                         selected: selectedItemIndex == rawIndex,
+                        expanded: expandedItemIndex == rawIndex,
                         cellSize: geometry.cellSize,
                         settings: settings,
                         onHover: { onHoverItem(rawIndex) },

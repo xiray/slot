@@ -253,6 +253,9 @@ enum L10n {
         "文件夹内容": "Folder contents",
         "文件夹图标": "Folder icon",
         "文件夹 · 第 %d 格": "Folder · slot %d",
+        "文件夹 · 最多嵌套 2 层": "Folder · up to 2 nested levels",
+        "第 2 层文件夹 · 不可再嵌套": "Level 2 folder · no deeper nesting",
+        "最深层子格 · 不能再设为文件夹": "Deepest-level item · cannot be a folder",
         "子格 %d": "Item %d",
         "共 %d 个子格": "%d items",
         "单层文件夹 · 最多 16 个子格": "One-level folder · up to 16 items",
@@ -264,6 +267,7 @@ enum L10n {
         "文件夹内的所有子格内容都会被删除，无法恢复。": "All items inside this folder will be deleted. This cannot be undone.",
         "这是文件夹，不会直接填入文字": "This is a folder and does not insert text directly",
         "在左侧预览中点击任意子格，即可设置该子格的图标、图标文字和填入内容。文件夹只展开一层，子格不能再设为文件夹。": "Click any item in the preview to set its icon, caption, and inserted text. A folder expands only one level; items inside it cannot be folders.",
+        "在左侧预览中点击任意子格，即可设置该子格的图标、图标文字和填入内容。文件夹最多嵌套 2 层：顶层文件夹里的子格可以再设为文件夹，第 2 层文件夹里的子格不能再设为文件夹。": "Click any item in the preview to set its icon, caption, and inserted text. Folders can be nested up to two levels: an item in a top-level folder can be made a folder, but items in a level-2 folder cannot.",
         "进入 / 返回文件夹": "Enter / leave folder",
         "→ / ↩ 进入 · Esc 返回": "→ / ↩ enter · Esc back",
         "文件夹面板大小": "Folder card size",
@@ -280,6 +284,7 @@ enum L10n {
         "面板中只显示已设置的子格，未使用的空位会自动隐藏并紧凑排列；拖动可排序，也可以把子格拖到根格子上移出文件夹。": "The panel shows only configured children; unused slots are hidden and compacted. Drag to reorder, or drag a child onto a root slot to move it out of the folder.",
         "点击编辑 · 拖动排序 · 可拖到文件夹中": "Click to edit · drag to reorder · drop onto a folder to move",
         "点击编辑 · 拖动排序 · 文件夹不可嵌套": "Click to edit · drag to reorder · folders cannot be nested",
+        "点击编辑 · 拖动排序 · 文件夹最多嵌套 2 层": "Click to edit · drag to reorder · folders nest up to 2 levels",
         "整理空位": "Compact",
         "把已设置的格子移到前面，空位放到最后": "Move configured slots to the front and unused placeholders to the end",
         "减少文件夹容量？": "Reduce folder capacity?",
@@ -289,6 +294,7 @@ enum L10n {
         "使用文件夹": "Using folders",
         "悬停或方向键移到文件夹即展开；按 → / ↩ 进入，Esc 返回": "Hover over a folder or move the arrow-key highlight to it to expand; press → / ↩ to enter and Esc to go back.",
         "在设置页中随时调整布局、配色和每个格子的内容；还可以添加图标文字，并把格子设为单层文件夹。": "Adjust the layout, colors, and every slot in Settings; you can also add icon captions and turn a slot into a one-level folder.",
+        "在设置页中随时调整布局、配色和每个格子的内容；还可以添加图标文字，并把格子设为文件夹（最多嵌套 2 层）。": "Adjust the layout, colors, and every slot in Settings; you can also add icon captions and turn a slot into a folder (folders can nest up to two levels).",
         "你可以在设置中调整布局、配色、图标文字、文件夹、每个应用的预设和快捷键。": "You can adjust the layout, colors, icon captions, folders, per-app presets, and shortcuts in Settings.",
 
         // Icon library category titles

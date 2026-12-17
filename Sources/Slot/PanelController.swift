@@ -62,6 +62,20 @@ final class PanelController: NSObject {
             onHoverFolderItem: { [weak self] folderIndex, itemIndex in
                 self?.hoverFolderItem(folderIndex: folderIndex, itemIndex: itemIndex)
             },
+            onSelectSubfolderItem: { [weak self] folderIndex, itemIndex, targetIndex in
+                self?.activateSubfolderItem(
+                    folderIndex: folderIndex,
+                    itemIndex: itemIndex,
+                    targetItemIndex: targetIndex
+                )
+            },
+            onHoverSubfolderItem: { [weak self] folderIndex, itemIndex, targetIndex in
+                self?.hoverSubfolderItem(
+                    folderIndex: folderIndex,
+                    itemIndex: itemIndex,
+                    targetItemIndex: targetIndex
+                )
+            },
             onDismiss: { [weak self] in self?.hide() }
         )
         window.contentView = NSHostingView(rootView: rootView)
@@ -90,6 +104,8 @@ final class PanelController: NSObject {
         model.selectedIndex = geometry.defaultSelectedIndex()
         model.expandedFolderIndex = nil
         model.selectedFolderItemIndex = nil
+        model.expandedSubfolderItemIndex = nil
+        model.selectedSubfolderItemIndex = nil
         hoverSuppressionLocation = nil
 
         let size = PanelMetrics.windowSize(for: geometry)
@@ -103,6 +119,7 @@ final class PanelController: NSObject {
         baseOrigin = origin
         model.panelRootOrigin = .zero
         model.folderPopupOrigin = .zero
+        model.subfolderPopupOrigin = .zero
         window.setFrame(NSRect(origin: origin, size: size), display: false)
         if let contentView = window.contentView {
             contentView.layoutSubtreeIfNeeded()
@@ -182,8 +199,11 @@ final class PanelController: NSObject {
             }
             self.model.expandedFolderIndex = nil
             self.model.selectedFolderItemIndex = nil
+            self.model.expandedSubfolderItemIndex = nil
+            self.model.selectedSubfolderItemIndex = nil
             self.model.panelRootOrigin = .zero
             self.model.folderPopupOrigin = .zero
+            self.model.subfolderPopupOrigin = .zero
             completion?()
         }
     }
@@ -258,16 +278,31 @@ final class PanelController: NSObject {
         guard isShown else { return }
         guard acceptsHover() else { return }
         let preset = model.activePreset ?? model.globalPreset
-        guard preset.slots[safe: folderIndex]?.isFolder == true else { return }
-        guard let item = preset.slots[safe: folderIndex]?.folderItems?[safe: itemIndex],
-              item.isConfigured else { return }
-        let needsResize = model.expandedFolderIndex != folderIndex
+        guard let folder = preset.slots[safe: folderIndex], folder.isFolder,
+              let item = folder.folderItems?[safe: itemIndex], item.isConfigured else { return }
         model.selectedIndex = folderIndex
         model.expandedFolderIndex = folderIndex
         model.selectedFolderItemIndex = itemIndex
-        if needsResize {
-            updateWindowFrame()
+        model.selectedSubfolderItemIndex = nil
+        if item.isFolder {
+            model.expandedSubfolderItemIndex = item.visibleFolderItems.isEmpty ? nil : itemIndex
         }
+        updateWindowFrame()
+    }
+
+    private func hoverSubfolderItem(folderIndex: Int, itemIndex: Int, targetItemIndex: Int) {
+        guard isShown else { return }
+        guard acceptsHover() else { return }
+        let preset = model.activePreset ?? model.globalPreset
+        guard let folder = preset.slots[safe: folderIndex], folder.isFolder,
+              let item = folder.folderItems?[safe: itemIndex], item.isFolder,
+              let target = item.folderItems?[safe: targetItemIndex], target.isConfigured else { return }
+        model.selectedIndex = folderIndex
+        model.expandedFolderIndex = folderIndex
+        model.selectedFolderItemIndex = itemIndex
+        model.expandedSubfolderItemIndex = itemIndex
+        model.selectedSubfolderItemIndex = targetItemIndex
+        updateWindowFrame()
     }
 
     /// Keep root focus on `index` and expand a folder when one is selected.
@@ -287,15 +322,24 @@ final class PanelController: NSObject {
         let previousIndex = model.selectedIndex
         let previousExpanded = model.expandedFolderIndex
         let previousItem = model.selectedFolderItemIndex
+        let previousExpandedSubfolder = model.expandedSubfolderItemIndex
+        let previousSubfolderItem = model.selectedSubfolderItemIndex
         model.selectedIndex = index
         if isFolder {
             let hasVisibleChildren = !preset.slots[index].visibleFolderItems.isEmpty
             model.expandedFolderIndex = hasVisibleChildren ? index : nil
-            if previousIndex != index || previousExpanded != index || resetFolderItemOnSameFolder {
+            if !hasVisibleChildren
+                || previousIndex != index
+                || previousExpanded != index
+                || resetFolderItemOnSameFolder {
                 model.selectedFolderItemIndex = nil
+                model.expandedSubfolderItemIndex = nil
+                model.selectedSubfolderItemIndex = nil
             }
         } else {
             model.selectedFolderItemIndex = nil
+            model.expandedSubfolderItemIndex = nil
+            model.selectedSubfolderItemIndex = nil
             // The pointer has to cross neighbouring root slots to reach the
             // popup. Keep the folder open while it travels; keyboard navigation
             // still collapses it as soon as focus leaves the folder.
@@ -306,7 +350,9 @@ final class PanelController: NSObject {
 
         if previousIndex != model.selectedIndex
             || previousExpanded != model.expandedFolderIndex
-            || previousItem != model.selectedFolderItemIndex {
+            || previousItem != model.selectedFolderItemIndex
+            || previousExpandedSubfolder != model.expandedSubfolderItemIndex
+            || previousSubfolderItem != model.selectedSubfolderItemIndex {
             updateWindowFrame()
         }
     }
@@ -315,14 +361,42 @@ final class PanelController: NSObject {
         let preset = model.activePreset ?? model.globalPreset
         guard preset.slots[index].isFolder,
               let firstVisibleIndex = preset.slots[index].visibleFolderIndices.first else { return }
+        let previousIndex = model.selectedIndex
         let previousExpanded = model.expandedFolderIndex
         let previousItem = model.selectedFolderItemIndex
+        let previousExpandedSubfolder = model.expandedSubfolderItemIndex
+        let previousSubfolderItem = model.selectedSubfolderItemIndex
         model.selectedIndex = index
         model.expandedFolderIndex = index
         model.selectedFolderItemIndex = focusFirstItem ? firstVisibleIndex : nil
-        if previousExpanded != model.expandedFolderIndex || previousItem != model.selectedFolderItemIndex {
+        model.selectedSubfolderItemIndex = nil
+        if let selected = model.selectedFolderItemIndex,
+           let child = preset.slots[index].folderItems?[safe: selected],
+           child.isFolder, !child.visibleFolderItems.isEmpty {
+            model.expandedSubfolderItemIndex = selected
+        } else {
+            model.expandedSubfolderItemIndex = nil
+        }
+        if previousIndex != model.selectedIndex
+            || previousExpanded != model.expandedFolderIndex
+            || previousItem != model.selectedFolderItemIndex
+            || previousExpandedSubfolder != model.expandedSubfolderItemIndex
+            || previousSubfolderItem != model.selectedSubfolderItemIndex {
             updateWindowFrame()
         }
+    }
+
+    private func enterSubfolder(folderIndex: Int, itemIndex: Int, focusFirstItem: Bool) {
+        let preset = model.activePreset ?? model.globalPreset
+        guard let folder = preset.slots[safe: folderIndex], folder.isFolder,
+              let subfolder = folder.folderItems?[safe: itemIndex], subfolder.isFolder,
+              let firstVisibleIndex = subfolder.visibleFolderIndices.first else { return }
+        model.selectedIndex = folderIndex
+        model.expandedFolderIndex = folderIndex
+        model.selectedFolderItemIndex = itemIndex
+        model.expandedSubfolderItemIndex = itemIndex
+        model.selectedSubfolderItemIndex = focusFirstItem ? firstVisibleIndex : nil
+        updateWindowFrame()
     }
 
     private func activateSelected() {
@@ -333,7 +407,16 @@ final class PanelController: NSObject {
         if let folderIndex = model.expandedFolderIndex,
            model.selectedIndex == folderIndex,
            let itemIndex = model.selectedFolderItemIndex {
-            activateFolderItem(folderIndex: folderIndex, itemIndex: itemIndex)
+            if model.expandedSubfolderItemIndex == itemIndex,
+               let subfolderItemIndex = model.selectedSubfolderItemIndex {
+                activateSubfolderItem(
+                    folderIndex: folderIndex,
+                    itemIndex: itemIndex,
+                    targetItemIndex: subfolderItemIndex
+                )
+            } else {
+                activateFolderItem(folderIndex: folderIndex, itemIndex: itemIndex)
+            }
         } else {
             activate(index: model.selectedIndex)
         }
@@ -362,6 +445,24 @@ final class PanelController: NSObject {
         let preset = model.activePreset ?? model.globalPreset
         guard let folder = preset.slots[safe: folderIndex], folder.isFolder,
               let item = folder.folderItems?[safe: itemIndex], item.isConfigured else { return }
+        if item.isFolder {
+            if item.visibleFolderItems.isEmpty {
+                Toast.shared.show(L("这个文件夹还没有设置内容"))
+                return
+            }
+            enterSubfolder(folderIndex: folderIndex, itemIndex: itemIndex, focusFirstItem: true)
+            return
+        }
+        insertText(item.text)
+    }
+
+    private func activateSubfolderItem(folderIndex: Int, itemIndex: Int, targetItemIndex: Int) {
+        guard isShown else { return }
+        let preset = model.activePreset ?? model.globalPreset
+        guard let folder = preset.slots[safe: folderIndex], folder.isFolder,
+              let subfolder = folder.folderItems?[safe: itemIndex], subfolder.isFolder,
+              let item = subfolder.folderItems?[safe: targetItemIndex],
+              item.isConfigured, !item.isFolder else { return }
         insertText(item.text)
     }
 
@@ -420,12 +521,17 @@ final class PanelController: NSObject {
         let currentItem = model.selectedFolderItemIndex ?? visibleIndices[0]
         guard let current = visibleIndices.firstIndex(of: currentItem) else {
             model.selectedFolderItemIndex = visibleIndices[0]
+            syncExpandedSubfolder(for: folder, selecting: visibleIndices[0])
+            updateWindowFrame()
             return
         }
 
         if angleDegrees == 180, current % geometry.rectSize == 0 {
             // Left from the first column returns focus to the parent folder.
             model.selectedFolderItemIndex = nil
+            model.expandedSubfolderItemIndex = nil
+            model.selectedSubfolderItemIndex = nil
+            updateWindowFrame()
             return
         }
 
@@ -436,6 +542,49 @@ final class PanelController: NSObject {
         )
         guard bestIndex != current, visibleIndices.indices.contains(bestIndex) else { return }
         model.selectedFolderItemIndex = visibleIndices[bestIndex]
+        syncExpandedSubfolder(for: folder, selecting: visibleIndices[bestIndex])
+        updateWindowFrame()
+    }
+
+    /// Selecting a folder child with the keyboard opens its submenu while
+    /// keeping keyboard focus on the child folder itself.
+    private func syncExpandedSubfolder(for folder: SlotContent, selecting itemIndex: Int) {
+        model.selectedSubfolderItemIndex = nil
+        if let item = folder.folderItems?[safe: itemIndex],
+           item.isFolder, !item.visibleFolderItems.isEmpty {
+            model.expandedSubfolderItemIndex = itemIndex
+        } else {
+            model.expandedSubfolderItemIndex = nil
+        }
+    }
+
+    private func moveSubfolderItemSelection(angleDegrees: Double) {
+        let preset = model.activePreset ?? model.globalPreset
+        guard let folderIndex = model.expandedFolderIndex,
+              let itemIndex = model.expandedSubfolderItemIndex,
+              let folder = preset.slots[safe: folderIndex], folder.isFolder,
+              let subfolder = folder.folderItems?[safe: itemIndex], subfolder.isFolder else { return }
+        let visibleIndices = subfolder.visibleFolderIndices
+        guard !visibleIndices.isEmpty,
+              let geometry = LayoutEngine.folderVisibleGeometry(for: subfolder, settings: model.settings) else { return }
+        let currentItem = model.selectedSubfolderItemIndex ?? visibleIndices[0]
+        guard let current = visibleIndices.firstIndex(of: currentItem) else {
+            model.selectedSubfolderItemIndex = visibleIndices[0]
+            return
+        }
+        if angleDegrees == 180, current % geometry.rectSize == 0 {
+            // Left from the first column returns focus to the parent folder.
+            model.selectedSubfolderItemIndex = nil
+            updateWindowFrame()
+            return
+        }
+        let bestIndex = nearestIndex(
+            from: current,
+            in: geometry.centers,
+            angleDegrees: angleDegrees
+        )
+        guard bestIndex != current, visibleIndices.indices.contains(bestIndex) else { return }
+        model.selectedSubfolderItemIndex = visibleIndices[bestIndex]
     }
 
     private func nearestIndex(from currentIndex: Int, in centers: [CGPoint], angleDegrees: Double) -> Int {
@@ -477,11 +626,20 @@ final class PanelController: NSObject {
 
         switch event.keyCode {
         case 53: // Esc
-            if model.selectedFolderItemIndex != nil {
+            if model.selectedSubfolderItemIndex != nil {
+                model.selectedSubfolderItemIndex = nil
+                updateWindowFrame()
+            } else if model.expandedSubfolderItemIndex != nil {
+                model.expandedSubfolderItemIndex = nil
+                updateWindowFrame()
+            } else if model.selectedFolderItemIndex != nil {
                 model.selectedFolderItemIndex = nil
+                updateWindowFrame()
             } else if model.expandedFolderIndex != nil {
                 model.expandedFolderIndex = nil
                 model.selectedFolderItemIndex = nil
+                model.expandedSubfolderItemIndex = nil
+                model.selectedSubfolderItemIndex = nil
                 updateWindowFrame()
             } else {
                 hide()
@@ -503,7 +661,9 @@ final class PanelController: NSObject {
             case 125: angle = 90
             default: angle = -90
             }
-            if model.selectedFolderItemIndex != nil {
+            if model.selectedSubfolderItemIndex != nil {
+                moveSubfolderItemSelection(angleDegrees: angle)
+            } else if model.selectedFolderItemIndex != nil {
                 moveFolderItemSelection(angleDegrees: angle)
             } else {
                 moveRootSelection(angleDegrees: angle)
@@ -523,20 +683,26 @@ final class PanelController: NSObject {
     }
 
     private func handleRightArrow() {
-        if let folderIndex = model.expandedFolderIndex,
-           model.selectedIndex == folderIndex,
-           model.selectedFolderItemIndex == nil {
-            let preset = model.activePreset ?? model.globalPreset
+        let preset = model.activePreset ?? model.globalPreset
+        if let folderIndex = model.expandedFolderIndex, model.selectedIndex == folderIndex {
+            if let itemIndex = model.selectedFolderItemIndex {
+                let item = preset.slots[safe: folderIndex]?.folderItems?[safe: itemIndex]
+                if model.selectedSubfolderItemIndex != nil {
+                    moveSubfolderItemSelection(angleDegrees: 0)
+                } else if let item, item.isFolder, !item.visibleFolderItems.isEmpty,
+                          model.expandedSubfolderItemIndex == itemIndex {
+                    enterSubfolder(folderIndex: folderIndex, itemIndex: itemIndex, focusFirstItem: true)
+                } else {
+                    moveFolderItemSelection(angleDegrees: 0)
+                }
+                return
+            }
             if preset.slots[safe: folderIndex]?.isFolder == true {
                 enterFolder(index: folderIndex, focusFirstItem: true)
             }
             return
         }
-        if model.selectedFolderItemIndex != nil {
-            moveFolderItemSelection(angleDegrees: 0)
-        } else {
-            moveRootSelection(angleDegrees: 0)
-        }
+        moveRootSelection(angleDegrees: 0)
     }
 
     private func panelModifiersAllowed(_ event: NSEvent) -> Bool {
@@ -575,23 +741,46 @@ final class PanelController: NSObject {
         let geometry = LayoutEngine.geometry(for: model.settings)
         let rootSize = PanelMetrics.windowSize(for: geometry)
         let preset = model.activePreset ?? model.globalPreset
-        let openFolder: SlotContent? = model.expandedFolderIndex.flatMap { index in
+        let folderIndex: Int? = model.expandedFolderIndex.flatMap { index in
             guard let folder = preset.slots[safe: index], folder.isFolder,
                   !folder.visibleFolderItems.isEmpty else { return nil }
-            return folder
+            return index
         }
+        let openFolder = folderIndex.flatMap { preset.slots[safe: $0] }
         let popupSize = openFolder.map { PanelMetrics.folderPopupSize(for: model.settings, folder: $0) }
-        let folderIndex = openFolder == nil ? nil : model.expandedFolderIndex
+        let subfolderIndex: Int? = folderIndex.flatMap { index in
+            guard let folder = preset.slots[safe: index],
+                  let itemIndex = model.expandedSubfolderItemIndex,
+                  let subfolder = folder.folderItems?[safe: itemIndex],
+                  subfolder.isFolder, !subfolder.visibleFolderItems.isEmpty else { return nil }
+            return itemIndex
+        }
+        let openSubfolder = subfolderIndex.flatMap { superIndex in
+            folderIndex.flatMap { preset.slots[safe: $0]?.folderItems?[safe: superIndex] }
+        }
+        let subfolderSize = openSubfolder.map { PanelMetrics.folderPopupSize(for: model.settings, folder: $0) }
+        let subfolderAnchor: CGRect? = {
+            guard let folder = openFolder, let index = subfolderIndex else { return nil }
+            return PanelMetrics.folderPopupAnchorRect(
+                for: folder,
+                rawItemIndex: index,
+                settings: model.settings
+            )
+        }()
         let presentation = PanelMetrics.presentation(
             rootFrame: NSRect(origin: baseOrigin, size: rootSize),
             rootGeometry: geometry,
             folderIndex: folderIndex,
             popupSize: popupSize,
-            visibleFrame: panelVisibleFrame
+            visibleFrame: panelVisibleFrame,
+            subfolderIndex: subfolderIndex,
+            subfolderSize: subfolderSize,
+            subfolderAnchorInPopup: subfolderAnchor
         )
         let frame = presentation.windowFrame
         model.panelRootOrigin = presentation.rootOrigin
         model.folderPopupOrigin = presentation.popupOrigin ?? .zero
+        model.subfolderPopupOrigin = presentation.subfolderPopupOrigin ?? .zero
         guard !window.frame.equalTo(frame) else { return }
         window.setFrame(frame, display: true)
     }

@@ -62,8 +62,8 @@ struct SlotContent: Codable, Equatable {
     var text: String
     /// Optional short caption shown on the icon in the panel.
     var label: String
-    /// A non-nil array marks this slot as a folder. Folders are only allowed at
-    /// the top level and hold up to `maxFolderCapacity` ordinary slots.
+    /// A non-nil array marks this slot as a folder. Folders can be nested up to
+    /// `maxFolderDepth` levels and hold up to `maxFolderCapacity` children.
     var folderItems: [SlotContent]?
     /// Number of editable children in a folder (1...16). `nil` means the
     /// default 16 so files written before configurable folders stay small.
@@ -76,6 +76,9 @@ struct SlotContent: Codable, Equatable {
     static let maxFolderColumns = 4
     static let defaultFolderCapacity = 16
     static let defaultFolderColumns = 4
+    /// Number of folder levels allowed in a nested tree. A top-level folder is
+    /// level 1; a folder inside it is level 2 and may hold ordinary slots only.
+    static let maxFolderDepth = 2
     static let empty = SlotContent(icon: "square.dashed", text: "")
 
     init(
@@ -99,7 +102,8 @@ struct SlotContent: Codable, Equatable {
     }
 
     /// Custom decoding keeps settings written by versions before icon labels
-    /// and folders existed valid, and strips any nested folders from imports.
+    /// and folders existed valid. Folders nested deeper than `maxFolderDepth`
+    /// are flattened so the in-memory tree always respects the depth limit.
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         self.icon = try container.decodeIfPresent(String.self, forKey: .icon) ?? "circle.fill"
@@ -108,12 +112,8 @@ struct SlotContent: Codable, Equatable {
         self.folderCapacity = try container.decodeIfPresent(Int.self, forKey: .folderCapacity)
         self.folderColumns = try container.decodeIfPresent(Int.self, forKey: .folderColumns)
         if let items = try container.decodeIfPresent([SlotContent].self, forKey: .folderItems) {
-            self.folderItems = Array(items.prefix(SlotContent.maxFolderCapacity)).map { item in
-                var child = item
-                child.folderItems = nil
-                child.folderCapacity = nil
-                child.folderColumns = nil
-                return child
+            self.folderItems = Array(items.prefix(SlotContent.maxFolderCapacity)).map {
+                $0.normalized(remainingFolderLevels: SlotContent.maxFolderDepth - 1)
             }
         } else {
             self.folderItems = nil
@@ -172,19 +172,22 @@ struct SlotContent: Codable, Equatable {
         visibleFolderEntries.map(\.index)
     }
 
-    /// A normalized copy that can safely be used at the top level of a preset.
-    /// Folder children never become folders themselves.
-    func normalized() -> SlotContent {
+    /// A normalized copy whose folder tree is clamped to `remainingFolderLevels`
+    /// folder levels. Passing 0 strips this node's folder marker while keeping
+    /// its icon, label, and text.
+    func normalized(remainingFolderLevels: Int = maxFolderDepth) -> SlotContent {
         var copy = self
         if let items = folderItems {
+            guard remainingFolderLevels > 0 else {
+                copy.folderItems = nil
+                copy.folderCapacity = nil
+                copy.folderColumns = nil
+                return copy
+            }
             let capacity = effectiveFolderCapacity
             let columns = effectiveFolderColumns
             var normalizedItems = Array(items.prefix(capacity)).map { item in
-                var child = item
-                child.folderItems = nil
-                child.folderCapacity = nil
-                child.folderColumns = nil
-                return child
+                item.normalized(remainingFolderLevels: remainingFolderLevels - 1)
             }
             while normalizedItems.count < capacity {
                 normalizedItems.append(SlotContent.empty)
@@ -197,6 +200,28 @@ struct SlotContent: Codable, Equatable {
             copy.folderColumns = nil
         }
         return copy
+    }
+
+    /// Return the descendant at a path relative to this content, where an empty
+    /// path is the receiver and each element indexes `folderItems`.
+    func content(atRelativePath path: [Int]) -> SlotContent? {
+        guard let first = path.first else { return self }
+        guard let items = folderItems, items.indices.contains(first) else { return nil }
+        return items[first].content(atRelativePath: Array(path.dropFirst()))
+    }
+
+    /// Replace the descendant at a relative path. Returns false when the path
+    /// does not exist; parent folders keep their existing arrays in place.
+    @discardableResult
+    mutating func setContent(_ value: SlotContent, atRelativePath path: [Int]) -> Bool {
+        guard let first = path.first else {
+            self = value
+            return true
+        }
+        guard var items = folderItems, items.indices.contains(first) else { return false }
+        guard items[first].setContent(value, atRelativePath: Array(path.dropFirst())) else { return false }
+        folderItems = items
+        return true
     }
 
     var iconIsEmoji: Bool {
@@ -712,6 +737,8 @@ struct PanelPresentation: Equatable {
     let rootOrigin: CGPoint
     let popupOrigin: CGPoint?
     let popupSize: CGSize?
+    var subfolderPopupOrigin: CGPoint? = nil
+    var subfolderPopupSize: CGSize? = nil
 }
 
 extension PanelMetrics {
@@ -727,7 +754,10 @@ extension PanelMetrics {
         rootGeometry: LayoutGeometry,
         folderIndex: Int?,
         popupSize: CGSize?,
-        visibleFrame: NSRect
+        visibleFrame: NSRect,
+        subfolderIndex: Int? = nil,
+        subfolderSize: CGSize? = nil,
+        subfolderAnchorInPopup: CGRect? = nil
     ) -> PanelPresentation {
         guard let folderIndex,
               let popupSize,
@@ -757,7 +787,27 @@ extension PanelMetrics {
             popupSize: popupSize,
             visibleFrame: visibleFrame
         )
-        let union = rootFrame.union(popupRect)
+        var subfolderRect: NSRect?
+        if subfolderIndex != nil, let subfolderSize, let subfolderAnchorInPopup {
+            let anchorRect = NSRect(
+                x: popupRect.minX + subfolderAnchorInPopup.minX,
+                y: popupRect.maxY - subfolderAnchorInPopup.maxY,
+                width: subfolderAnchorInPopup.width,
+                height: subfolderAnchorInPopup.height
+            )
+            let occupied = rootFrame.union(popupRect)
+            subfolderRect = anchoredPopupRect(
+                folderRect: anchorRect,
+                rootFrame: occupied,
+                popupSize: subfolderSize,
+                visibleFrame: visibleFrame,
+                avoiding: occupied
+            )
+        }
+        var union = rootFrame.union(popupRect)
+        if let subfolderRect {
+            union = union.union(subfolderRect)
+        }
         return PanelPresentation(
             windowFrame: union,
             rootOrigin: CGPoint(
@@ -768,7 +818,33 @@ extension PanelMetrics {
                 x: popupRect.minX - union.minX,
                 y: union.maxY - popupRect.maxY
             ),
-            popupSize: popupSize
+            popupSize: popupSize,
+            subfolderPopupOrigin: subfolderRect.map {
+                CGPoint(x: $0.minX - union.minX, y: union.maxY - $0.maxY)
+            },
+            subfolderPopupSize: subfolderRect?.size
+        )
+    }
+
+    /// Cell rectangle of a folder child in the popup card's own top-leading
+    /// SwiftUI coordinates. Used to anchor a second-level folder card.
+    static func folderPopupAnchorRect(
+        for folder: SlotContent,
+        rawItemIndex: Int,
+        settings: AppSettings
+    ) -> CGRect? {
+        guard let geometry = LayoutEngine.folderVisibleGeometry(for: folder, settings: settings),
+              let visibleIndex = folder.visibleFolderIndices.firstIndex(of: rawItemIndex),
+              geometry.centers.indices.contains(visibleIndex) else { return nil }
+        let scale = folderScale(for: settings)
+        let horizontalInset = folderPadding * scale
+        let topInset = (folderPadding + folderHeaderHeight + folderHeaderSpacing) * scale
+        let center = geometry.centers[visibleIndex]
+        return CGRect(
+            x: horizontalInset + center.x - geometry.cellSize / 2,
+            y: topInset + center.y - geometry.cellSize / 2,
+            width: geometry.cellSize,
+            height: geometry.cellSize
         )
     }
 
@@ -776,7 +852,8 @@ extension PanelMetrics {
         folderRect: NSRect,
         rootFrame: NSRect,
         popupSize: CGSize,
-        visibleFrame: NSRect
+        visibleFrame: NSRect,
+        avoiding: NSRect? = nil
     ) -> NSRect {
         let bounds = visibleFrame.insetBy(dx: folderScreenMargin, dy: folderScreenMargin)
         let width = popupSize.width
@@ -802,13 +879,39 @@ extension PanelMetrics {
                 width: width,
                 height: height,
                 bounds: bounds
-            ) {
+            ), avoiding?.intersects(fitted) != true {
                 return fitted
+            }
+            // The anchor cell sits inside the occupied area (the parent card),
+            // so a popup placed right next to it may overlap that card. Push
+            // the popup fully outside the occupied area along the same side.
+            if let avoiding {
+                var adjusted = origin
+                switch side {
+                case .left:
+                    adjusted.x = avoiding.minX - folderGap - width
+                case .right:
+                    adjusted.x = avoiding.maxX + folderGap
+                case .above:
+                    adjusted.y = avoiding.maxY + folderGap
+                case .below:
+                    adjusted.y = avoiding.minY - folderGap - height
+                }
+                if let fitted = fittedOutside(
+                    origin: adjusted,
+                    side: side,
+                    width: width,
+                    height: height,
+                    bounds: bounds
+                ), !avoiding.intersects(fitted) {
+                    return fitted
+                }
             }
         }
 
         // Narrow screens may not have room outside the root. Overlay the card
         // next to the folder cell, preferring right → left → below → above.
+        var fallback: NSRect?
         for side in [PopupSide.right, .left, .below, .above] {
             let origin = popupOrigin(for: side, around: folderRect, width: width, height: height)
             var x = min(max(origin.x, bounds.minX), bounds.maxX - width)
@@ -825,7 +928,16 @@ extension PanelMetrics {
             }
             x = max(bounds.minX, min(x, bounds.maxX - width))
             y = max(bounds.minY, min(y, bounds.maxY - height))
-            return NSRect(origin: CGPoint(x: x, y: y), size: popupSize)
+            let candidate = NSRect(origin: CGPoint(x: x, y: y), size: popupSize)
+            if avoiding?.intersects(candidate) != true {
+                return candidate
+            }
+            if fallback == nil {
+                fallback = candidate
+            }
+        }
+        if let fallback {
+            return fallback
         }
 
         return NSRect(

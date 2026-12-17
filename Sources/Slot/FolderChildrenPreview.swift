@@ -5,7 +5,7 @@ import SwiftUI
 struct FolderChildrenPreview: View {
     let settings: AppSettings
     let folder: SlotContent
-    let folderIndex: Int
+    let folderPath: [Int]
     @Binding var selectedItem: Int?
     var dragPayload: ((Int) -> String?)? = nil
     var onDrop: ((String, Int) -> Bool)? = nil
@@ -63,6 +63,7 @@ struct FolderChildrenPreview: View {
         let base = PanelSlotView(
             content: item,
             selected: selectedItem == index,
+            expanded: item.isFolder && selectedItem == index,
             cellSize: geometry.cellSize,
             settings: settings,
             onHover: {},

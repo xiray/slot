@@ -6,12 +6,13 @@
 ![macOS 13+](https://img.shields.io/badge/macOS-13%2B-blue)
 [![License](https://img.shields.io/github/license/xiray/slot)](LICENSE)
 
-Slot is a small macOS menu bar utility: press a global shortcut to open a floating panel, pick a slot with the mouse or keyboard, and the saved text is inserted into the app you were using. It supports per-app presets, a searchable icon library, custom captions on icons, and one-level folders that expand on hover or when reached with the arrow keys.
+Slot is a small macOS menu bar utility: press a global shortcut to open a floating panel, pick a slot with the mouse or keyboard, and the saved text is inserted into the app you were using. It supports per-app presets, a searchable icon library, custom captions on icons, and folders (nested up to two levels) that expand on hover or when reached with the arrow keys.
 
-> Current version: **v1.4.1**. See [GitHub Releases](https://github.com/xiray/slot/releases) for downloads and full release notes.
+> Current version: **v1.4.2**. See [GitHub Releases](https://github.com/xiray/slot/releases) for downloads and full release notes.
 
 ## Contents
 
+- [What's new in v1.4.2](#whats-new-in-v142)
 - [What's new in v1.4.1](#whats-new-in-v141)
 - [What's new in v1.4.0](#whats-new-in-v140)
 - [What's new in v1.3.0](#whats-new-in-v130)
@@ -23,6 +24,13 @@ Slot is a small macOS menu bar utility: press a global shortcut to open a floati
 - [Build from source](#build-from-source)
 - [Releasing](#releasing)
 - [Project structure](#project-structure)
+
+## What's new in v1.4.2
+
+- **Folders nested up to two levels**: children of a top-level folder can become folders, while children of a level-2 folder cannot; imported nesting deeper than two levels is flattened automatically
+- **Level-2 folder cards**: a third card opens beside the subfolder, preferring a position that avoids the parent card and root panel and stays inside the visible screen
+- **Nested editing and dragging**: edit level-2 folders and their children in Settings, with cross-level reordering, moving in/out, and swapping; drop a top-level folder onto another top-level folder with a free child position to nest it
+- **Layered navigation**: the mouse and arrow keys can enter a level-2 folder, and `Esc` steps back one layer at a time; panel and Settings strings are available in Chinese and English
 
 ## What's new in v1.4.1
 
@@ -38,7 +46,7 @@ Slot is a small macOS menu bar utility: press a global shortcut to open a floati
   - drop a normal slot onto a folder to place it in the folder's first free position;
   - drop a normal slot onto a folder child to swap the two;
   - drag a folder child to the root: an empty root slot receives it, an occupied normal root slot swaps with it, and another folder receives it in its first free position;
-  - folders still cannot be nested.
+  - folders could not be nested at the time (v1.4.2 adds nesting up to two levels).
 - **Compact once**: **Compact** in the preset editor header moves configured slots and children to the front in their existing order and puts unused placeholders at the end.
 - **Backward compatible with v1.3.0 settings**: folders without capacity/column fields default to capacity 16 and 4 columns; unused placeholders in them are hidden in the panel.
 
@@ -69,13 +77,13 @@ Slot is a small macOS menu bar utility: press a global shortcut to open a floati
 - **Transparent panel**: the root panel has no background plate or container; the dots float directly over the current desktop or app. An expanded folder uses its own card, placed on the folder's side of the panel
 - **Icon library**: 377 SF Symbols and 371 Emoji with grouped browsing, Chinese/English keyword search, and manual entry
 - **Icon captions**: up to 12 characters shown under an icon; they are not inserted
-- **One-level folders**: top-level slots can become folders with custom icons and captions. Each folder has its own capacity (1–16) and column count (1–4), hides unused placeholders, and compacts configured children. The card opens beside the folder and its visual size is independently adjustable; folders cannot be nested
-- **Drag to organize**: reorder top-level slots and folder children, drag slots into or out of folders, and compact unused placeholders with one click
+- **Folders nested up to two levels**: top-level slots and children of top-level folders can become folders; children of a level-2 folder cannot. Each folder has its own capacity (1–16) and column count (1–4), hides unused placeholders, and compacts configured children. Each card opens beside its parent folder; a second-level card avoids its parent card and stays on screen. The card size is independently adjustable
+- **Drag to organize**: reorder top-level slots, folder children, and grandchildren; drag slots across levels or out of folders; and compact unused placeholders with one click
 - **Ways to choose a slot**
   - Hover to highlight, click to insert
   - Hover over a folder, or move the root highlight onto it with the arrow keys, to expand it immediately
   - Press `→` / `Space` / `Return` to enter the first child, use the arrow keys to move between children, and `Space` / `Return` to insert
-  - `Esc` steps back: child → parent folder → collapse folder → hide panel
+  - `Esc` steps back: deepest child → subfolder → folder → hide panel
   - Number keys insert top-level slots directly (when there are 10 slots or fewer; 3×3 follows the numeric keypad layout). If the root highlight is on a folder, its number key expands the folder and enters its first child
   - Clicking outside the panel also dismisses it
 - **App presets**: Slot automatically matches a preset to the app you are using, falling back to the global preset. New app presets are copied from the current global preset, including captions and folders
@@ -162,8 +170,9 @@ Select any top-level slot in **Presets & Slots** and click **Make Folder**. Its 
 
 Rules:
 
-- Folders live only at the top level. Each folder defaults to 16 children and can independently set **capacity 1–16** and **columns 1–4**; unused children are hidden automatically.
-- **No nesting**: folder children have no **Make Folder** action. If an imported settings file contains nested folders, the nested folder flag is removed and only that child's icon, caption, and text are kept.
+- Folders can be nested up to **two levels**: a top-level folder is level 1, and its children can become level-2 folders. Children of a level-2 folder have no **Make Folder** action.
+- Each folder defaults to 16 children and can independently set **capacity 1–16** and **columns 1–4**; unused children are hidden automatically.
+- **Imported settings deeper than two levels**: extra folder flags beyond level 2 are removed, keeping that slot's icon, caption, and text.
 - Children support the same icon, caption, inserted text, and multi-line editing as regular slots.
 - Changing the layout does not delete folder contents; folders hidden by a smaller layout remain in the saved settings.
 
@@ -178,7 +187,7 @@ Controls:
 | Collapse the folder | Click outside | Press `Esc` while the folder itself is focused |
 | Hide the panel | Click outside | Press `Esc` when no folder is expanded |
 
-The expanded folder appears right beside the folder on its side of the panel: left-column folders open to the left, right-column folders to the right, top-row folders upward, and bottom-row folders downward. A centered folder prefers opening downward and tries the other directions if there is no room. The root panel stays at the same screen position and the card automatically stays inside the visible screen. If one side does not fit, another direction is used; only in extreme cases does the card overlay the area next to the folder. Passing over other top-level slots on the way to a child does not collapse the folder; hovering a different folder switches to it, while clicking outside or pressing `Esc` with the folder focused collapses it.
+The expanded folder appears right beside the folder on its side of the panel: left-column folders open to the left, right-column folders to the right, top-row folders upward, and bottom-row folders downward. A centered folder prefers opening downward and tries the other directions if there is no room. A level-2 folder opens another card beside its folder, preferring a position that avoids both the parent card and the root panel and stays inside the visible screen; only in extreme cases does it overlay them. The root panel stays at the same screen position. Passing over other slots on the way to a child or the second-level card does not collapse an open folder; hovering a different folder switches to it, while clicking outside or stepping back with `Esc` collapses the layers one at a time.
 
 ### Folder capacity and layout
 
@@ -197,8 +206,9 @@ Use the mouse in the preset editor previews:
 
 - **Root order**: drag one top-level slot onto another to reorder. Dropping onto a normal slot moves it; dropping onto a folder moves it into that folder.
 - **Child order**: drag a child onto another child in the folder preview to reorder.
-- **Root slot into a folder**: dropping onto a top-level folder uses its first free child position; dropping onto a particular child swaps with that child. A full target folder or a source folder is rejected, so folders never nest.
-- **Child out to the root**: dropping onto an empty root slot moves it out; dropping onto an occupied normal root slot swaps the two; dropping onto another folder uses that folder's first free position.
+- **Root slot into a folder**: dropping onto a top-level folder uses its first free child position; dropping a normal slot onto a particular normal child swaps with that child. A full target folder is rejected.
+- **Folder nesting**: dropping one top-level folder onto another top-level folder with a free child position places it inside as a level-2 folder.
+- **Cross-level moves and swaps**: a folder child can be dragged onto a root slot, a child of another folder, or a level-2 folder: it moves out, swaps, or enters that folder's first free position respectively. Folder nesting is limited to two levels, and a folder cannot be dropped into its own descendant.
 - **Compact**: the **Compact** button in the editor header groups configured slots or children of the current container at the front in their existing order and moves placeholders to the end without changing any content.
 
 ### Folder card size
@@ -243,7 +253,7 @@ When turned off, the slot text stays on the clipboard for manual pasting (which 
 - Choose **Export Settings…** in **Permissions & Help → Settings Backup** or the menu bar menu to create a JSON file.
 - Choose **Import Settings…** and confirm to replace the current layout, colors, language, shortcut, all presets (including captions, folders, and children), and clipboard setting with the backup.
 - If the file is not a valid Slot settings file, Slot shows an error and leaves the current settings unchanged.
-- Import fills in missing fields, pads every preset to 16 top-level slots and each folder to its configured capacity, and strips nested-folder flags.
+- Import fills in missing fields, pads every preset to 16 top-level slots and each folder to its configured capacity, and flattens folder nesting deeper than two levels.
 - **Launch at Login** is system login-item state and is not included in the exported JSON.
 
 ### Launch at Login
@@ -351,7 +361,7 @@ The settings file is JSON with backward-compatible fields. Here is a preset frag
 
 - `slots` holds the top-level slots; each preset is saved with at least 16 entries.
 - `label` is the icon caption, up to 12 characters; a missing value behaves like an empty string.
-- A non-`null` `folderItems` array marks a folder. `folderCapacity` is its capacity (1–16, default 16) and `folderColumns` its column count (1–4, default 4). After normalization, `folderItems` has exactly the configured capacity, and children never contain their own `folderItems`, `folderCapacity`, or `folderColumns`.
+- A non-`null` `folderItems` array marks a folder. `folderCapacity` is its capacity (1–16, default 16) and `folderColumns` its column count (1–4, default 4). After normalization, `folderItems` has exactly the configured capacity. A preset allows at most two folder levels: children of a top-level folder may have their own `folderItems`, while children of a level-2 folder never contain folder fields.
 - Only configured children are shown: a placeholder with empty caption and text plus a `square.dashed` or `circle.fill` icon is hidden. If `folderCapacity` is smaller than the stored configured children, normalization trims the excess; the settings editor confirms before doing so.
 - Unknown fields from newer versions are ignored by older readers; missing new fields use defaults.
 - A full export also includes `circleCount`, `slotColor`, `highlightColor`, `textColor`, `panelScale`, `folderScale`, `shortcut`, and `restoreClipboard`. `folderScale` is the independent folder-card scale (0.6–1.5, default 1.0); when missing in older files it defaults to `panelScale`.
@@ -376,7 +386,7 @@ Run the automated tests:
 swift test
 ```
 
-They cover old-settings compatibility, caption/folder encoding and decoding, nested-folder cleanup, folder capacity/columns and configured-child detection, compact wrapping after placeholders are hidden, empty folders, root/child drag reordering and cross-level swaps, compacting, folder-size independence, all four anchored expansion directions and screen bounds, root/card positions inside the expanded window, and the validity and uniqueness of the built-in SF Symbol library.
+They cover old-settings compatibility, caption/folder encoding and decoding, two-level folder preservation and cleanup beyond two levels, folder capacity/columns and configured-child detection, compact wrapping after placeholders are hidden, empty folders, root/child/grandchild drag reordering and cross-level swaps, second-level card anchoring, compacting, folder-size independence, all four anchored expansion directions and screen bounds, root/card positions inside the expanded window, and the validity and uniqueness of the built-in SF Symbol library.
 
 ## Releasing
 

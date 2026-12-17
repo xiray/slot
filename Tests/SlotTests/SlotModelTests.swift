@@ -13,19 +13,29 @@ final class SlotModelTests: XCTestCase {
         XCTAssertFalse(slot.isFolder)
     }
 
-    func testFolderRoundTripAndNestingIsStripped() throws {
+    func testFolderRoundTripKeepsTwoLevelsAndStripsDeeperNesting() throws {
         let child = SlotContent(icon: "star.fill", text: "child", label: "Star")
+        let deepChild = SlotContent(icon: "heart.fill", text: "deep")
+        let tooDeep = SlotContent(
+            icon: "folder.fill",
+            text: "too deep",
+            folderItems: [SlotContent(icon: "star.fill", text: "level 3 child")]
+        )
         let nested = SlotContent(
             icon: "folder.fill",
-            text: "nested",
+            text: "",
             label: "Nested",
-            folderItems: [SlotContent(icon: "heart.fill", text: "deep")]
+            folderItems: [deepChild, tooDeep],
+            folderCapacity: 2,
+            folderColumns: 2
         )
         let folder = SlotContent(
             icon: "folder.fill",
             text: "",
             label: "Work",
-            folderItems: [child, nested]
+            folderItems: [child, nested],
+            folderCapacity: 2,
+            folderColumns: 2
         )
         let data = try JSONEncoder().encode(folder)
         let decoded = try JSONDecoder().decode(SlotContent.self, from: data)
@@ -33,9 +43,15 @@ final class SlotModelTests: XCTestCase {
         XCTAssertEqual(decoded.label, "Work")
         XCTAssertEqual(decoded.folderItems?.count, 2)
         XCTAssertEqual(decoded.folderItems?[0], child)
-        XCTAssertFalse(decoded.folderItems?[1].isFolder ?? true)
-        XCTAssertNil(decoded.folderItems?[1].folderItems)
-        XCTAssertEqual(decoded.folderItems?[1].text, "nested")
+        let decodedNested = try XCTUnwrap(decoded.folderItems?[1])
+        XCTAssertTrue(decodedNested.isFolder)
+        XCTAssertEqual(decodedNested.label, "Nested")
+        XCTAssertEqual(decodedNested.folderItems?.count, 2)
+        XCTAssertEqual(decodedNested.folderItems?[0], deepChild)
+        let flattened = try XCTUnwrap(decodedNested.folderItems?[1])
+        XCTAssertFalse(flattened.isFolder)
+        XCTAssertNil(flattened.folderItems)
+        XCTAssertEqual(flattened.text, "too deep")
     }
 
     func testNormalizedFolderIsClampedAndFilled() {
@@ -231,6 +247,80 @@ final class SlotModelTests: XCTestCase {
         XCTAssertNil(LayoutEngine.folderVisibleGeometry(for: empty, settings: settings))
     }
 
+    func testNestedFolderPanelPresentationAnchorsSecondPopup() throws {
+        var settings = AppSettings()
+        settings.shape = .rectangle
+        settings.rectSize = 3
+        settings.folderScale = 1.0
+        let deepItem = SlotContent(icon: "star.fill", text: "deep")
+        let subfolder = SlotContent(
+            icon: "folder.fill",
+            folderItems: [deepItem],
+            folderCapacity: 1,
+            folderColumns: 1
+        )
+        let rootFolder = SlotContent(
+            icon: "folder.fill",
+            folderItems: [SlotContent(icon: "heart.fill", text: "child"), subfolder],
+            folderCapacity: 2,
+            folderColumns: 2
+        ).normalized()
+        let rootGeometry = LayoutEngine.geometry(for: settings)
+        let rootSize = PanelMetrics.windowSize(for: rootGeometry)
+        let rootFrame = NSRect(origin: .zero, size: rootSize)
+        let visible = NSRect(x: -2000, y: -2000, width: 5000, height: 4000)
+        let popupSize = PanelMetrics.folderPopupSize(for: settings, folder: rootFolder)
+        let nested = try XCTUnwrap(rootFolder.folderItems?[1])
+        let subfolderSize = PanelMetrics.folderPopupSize(for: settings, folder: nested)
+        let anchor = try XCTUnwrap(
+            PanelMetrics.folderPopupAnchorRect(
+                for: rootFolder,
+                rawItemIndex: 1,
+                settings: settings
+            )
+        )
+
+        let result = PanelMetrics.presentation(
+            rootFrame: rootFrame,
+            rootGeometry: rootGeometry,
+            folderIndex: 0,
+            popupSize: popupSize,
+            visibleFrame: visible,
+            subfolderIndex: 1,
+            subfolderSize: subfolderSize,
+            subfolderAnchorInPopup: anchor
+        )
+        let popupOrigin = try XCTUnwrap(result.popupOrigin)
+        let subOrigin = try XCTUnwrap(result.subfolderPopupOrigin)
+        let popupRect = NSRect(
+            x: result.windowFrame.minX + popupOrigin.x,
+            y: result.windowFrame.maxY - popupOrigin.y - popupSize.height,
+            width: popupSize.width,
+            height: popupSize.height
+        )
+        let subRect = NSRect(
+            x: result.windowFrame.minX + subOrigin.x,
+            y: result.windowFrame.maxY - subOrigin.y - subfolderSize.height,
+            width: subfolderSize.width,
+            height: subfolderSize.height
+        )
+        XCTAssertEqual(result.subfolderPopupSize, subfolderSize)
+        XCTAssertTrue(result.windowFrame.contains(subRect))
+        XCTAssertFalse(popupRect.intersects(subRect), "second-level card should avoid the parent card")
+        XCTAssertGreaterThanOrEqual(anchor.minX, 0)
+        XCTAssertGreaterThanOrEqual(anchor.minY, 0)
+
+        // A deeper folder is flattened by normalization.
+        let tooDeep = SlotContent(
+            icon: "folder.fill",
+            text: "kept text",
+            folderItems: [SlotContent(icon: "heart.fill", text: "lost child")]
+        )
+        let flattened = tooDeep.normalized(remainingFolderLevels: 0)
+        XCTAssertFalse(flattened.isFolder)
+        XCTAssertEqual(flattened.text, "kept text")
+    }
+
     func testFolderCapacityAndColumnsSurviveCodingAndDefaults() throws {
         let folder = SlotContent(
             icon: "folder.fill",
@@ -250,7 +340,7 @@ final class SlotModelTests: XCTestCase {
         XCTAssertEqual(legacyDecoded.folderItems?.count, 16)
     }
 
-    func testDragAndDropReordersAndMovesSlotsWithoutNesting() {
+    func testDragAndDropReordersAndMovesSlotsAcrossFolders() {
         var preset = AppPreset(name: "Test", slots: [
             SlotContent(icon: "heart.fill", text: "root0"),
             SlotContent(
@@ -281,36 +371,136 @@ final class SlotModelTests: XCTestCase {
 
         // Root normal into first empty folder child.
         let rootBefore = preset.slots[0]
-        XCTAssertTrue(preset.moveRootIntoFolder(fromRoot: 0, toFolder: 1))
+        XCTAssertTrue(preset.drop(.root(0), on: [1]))
         XCTAssertEqual(preset.slots[0], .empty)
         XCTAssertEqual(preset.slots[1].folderItems?[0], rootBefore)
 
-        // Root folder cannot be nested inside another folder.
+        // A folder child can be dragged onto another root folder; it is placed
+        // into the root folder's first free child position without exceeding
+        // the two-level folder limit.
+        preset.slots[1].folderItems?[1] = SlotContent(
+            icon: "folder.fill",
+            folderItems: [SlotContent(icon: "star.fill", text: "nested child")],
+            folderCapacity: 1,
+            folderColumns: 1
+        )
         preset.slots.append(SlotContent(icon: "folder.fill", folderItems: [.empty], folderCapacity: 1, folderColumns: 1))
-        XCTAssertFalse(preset.moveRootIntoFolder(fromRoot: 1, toFolder: 4))
-        XCTAssertNil(preset.slots[4].folderItems?[0].folderItems)
+        let newFolderIndex = preset.slots.count - 1
+        XCTAssertTrue(preset.drop(.item(path: [1, 1]), on: [newFolderIndex]))
+        XCTAssertEqual(preset.slots[newFolderIndex].folderItems?.first?.folderItems?.first?.text, "nested child")
+        XCTAssertEqual(preset.slots[1].folderItems?[1], .empty)
 
         // Child out to an empty root slot.
         let childBefore = preset.slots[1].folderItems![0]
-        XCTAssertTrue(preset.moveFolderChildToRoot(folderIndex: 1, itemIndex: 0, targetRootIndex: 0))
+        XCTAssertTrue(preset.drop(.item(path: [1, 0]), on: [0]))
         XCTAssertEqual(preset.slots[0], childBefore)
         XCTAssertEqual(preset.slots[1].folderItems?[0], .empty)
 
         // Child out to an occupied normal root slot swaps the two.
         let childBeforeSwap = try! XCTUnwrap(preset.slots[1].folderItems?[2])
         let rootBeforeSwap = preset.slots[3]
-        XCTAssertTrue(preset.moveFolderChildToRoot(folderIndex: 1, itemIndex: 2, targetRootIndex: 3))
+        XCTAssertTrue(preset.drop(.item(path: [1, 2]), on: [3]))
         XCTAssertEqual(preset.slots[3], childBeforeSwap)
         XCTAssertEqual(preset.slots[1].folderItems?[2], rootBeforeSwap)
 
         // A root normal dropped onto an occupied child swaps with that child.
         let rootBeforeSpecific = preset.slots[0]
-        XCTAssertTrue(preset.moveRootIntoSpecificFolderChild(fromRoot: 0, folderIndex: 1, itemIndex: 2))
+        XCTAssertTrue(preset.drop(.root(0), on: [1, 2]))
         XCTAssertEqual(preset.slots[0], rootBeforeSwap)
         XCTAssertEqual(preset.slots[1].folderItems?[2], rootBeforeSpecific)
 
         // A child cannot be dropped onto its own parent folder.
-        XCTAssertFalse(preset.moveFolderChildToRoot(folderIndex: 1, itemIndex: 2, targetRootIndex: 1))
+        XCTAssertFalse(preset.drop(.item(path: [1, 2]), on: [1]))
+    }
+
+    func testDropIntoSecondLevelFolderAndNestingLimit() throws {
+        let normal = SlotContent(icon: "star.fill", text: "normal")
+        let subfolder = SlotContent(
+            icon: "folder.fill",
+            folderItems: [
+                SlotContent(icon: "heart.fill", text: "a"),
+                .empty,
+                .empty
+            ],
+            folderCapacity: 3,
+            folderColumns: 2
+        )
+        var preset = AppPreset(name: "Nested", slots: [
+            SlotContent(
+                icon: "folder.fill",
+                folderItems: [subfolder, .empty, .empty, .empty],
+                folderCapacity: 4,
+                folderColumns: 2
+            ),
+            normal,
+            .empty,
+            .empty
+        ])
+
+        // Root normal into a second-level folder fills its first empty slot.
+        XCTAssertTrue(preset.drop(.root(1), on: [0, 0]))
+        XCTAssertEqual(preset.slots[1], .empty)
+        XCTAssertEqual(preset.slots[0].folderItems?[0].folderItems?[1], normal)
+
+        // A grandchild can be dragged out to another child in its parent folder.
+        XCTAssertTrue(preset.drop(.item(path: [0, 0, 1]), on: [0, 1]))
+        XCTAssertEqual(preset.slots[0].folderItems?[1], normal)
+        XCTAssertEqual(preset.slots[0].folderItems?[0].folderItems?[1], .empty)
+
+        // A folder child can be dragged into another root folder; the moved
+        // folder is still only at level 2, never level 3.
+        let otherRootFolder = SlotContent(
+            icon: "folder.fill",
+            folderItems: [SlotContent(icon: "envelope.fill", text: "mail"), .empty],
+            folderCapacity: 2,
+            folderColumns: 2
+        )
+        preset.slots[2] = otherRootFolder
+        XCTAssertTrue(preset.drop(.item(path: [0, 0]), on: [2]))
+        XCTAssertTrue(preset.slots[2].folderItems?[1].isFolder ?? false)
+        XCTAssertEqual(preset.slots[2].folderItems?[1].folderItems?[0].text, "a")
+        XCTAssertFalse(preset.slots[2].folderItems?[1].folderItems?.contains(where: \.isFolder) ?? true)
+        XCTAssertEqual(preset.slots[0].folderItems?[0], .empty)
+
+        // Dropping a folder onto one of its descendants is rejected.
+        XCTAssertFalse(preset.drop(.item(path: [2]), on: [2, 0]))
+
+        // A top-level folder dropped onto another top-level folder becomes a
+        // level-2 folder when the target has room.
+        var rootNesting = AppPreset(name: "Root nesting", slots: [
+            SlotContent(
+                icon: "folder.fill",
+                folderItems: [SlotContent(icon: "heart.fill", text: "in folder A")],
+                folderCapacity: 1,
+                folderColumns: 1
+            ),
+            .empty,
+            SlotContent(
+                icon: "folder.fill",
+                folderItems: [.empty],
+                folderCapacity: 1,
+                folderColumns: 1
+            )
+        ])
+        XCTAssertTrue(rootNesting.drop(.root(0), on: [2]))
+        XCTAssertEqual(rootNesting.slots[0], .empty)
+        let nested = try XCTUnwrap(rootNesting.slots[2].folderItems?.first)
+        XCTAssertTrue(nested.isFolder)
+        XCTAssertEqual(nested.folderItems?.first?.text, "in folder A")
+    }
+
+    func testPresetDragPayloadRoundTripsPaths() {
+        for path in [[0], [2, 1], [2, 1, 3]] {
+            let payload = PresetDragPayload(path: path)
+            XCTAssertNotNil(payload)
+            XCTAssertEqual(payload?.path, path)
+            XCTAssertEqual(PresetDragPayload(token: payload?.token ?? ""), payload)
+        }
+        XCTAssertNil(PresetDragPayload(path: []))
+        XCTAssertNil(PresetDragPayload(path: [0, 1, 2, 3]))
+        XCTAssertNil(PresetDragPayload(token: "slot-path:0.1.2.3"))
+        XCTAssertEqual(PresetDragPayload(token: "slot-root:4"), .root(4))
+        XCTAssertEqual(PresetDragPayload(token: "slot-child:2:5"), .item(path: [2, 5]))
     }
 
     func testCompactKeepsConfiguredOrderAndMovesPlaceholdersToEnd() {
