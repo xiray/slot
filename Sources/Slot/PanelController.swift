@@ -10,6 +10,7 @@ final class PanelWindow: NSPanel {
 final class PanelController: NSObject {
     private let model: AppModel
     private let window: PanelWindow
+    private let calculatorPrompt = CalculatorPromptController()
 
     private(set) var isShown = false
     private var animationGeneration = 0
@@ -92,6 +93,7 @@ final class PanelController: NSObject {
     }
 
     func show() {
+        calculatorPrompt.close()
         guard !isShown else { return }
         guard !model.isRecordingShortcut else { return }
 
@@ -467,6 +469,12 @@ final class PanelController: NSObject {
     }
 
     private func insertText(_ template: String) {
+        // A bare {calc} asks for an expression after the slot is chosen, so
+        // the same slot can be used as a calculator again and again.
+        if DynamicText.requiresCalculatorInput(template) {
+            presentCalculatorPrompt(for: template)
+            return
+        }
         // Dynamic placeholders such as {date:yyyy-MM-dd} are resolved at the
         // moment of insertion so every slot keeps its own format.
         let text = DynamicText.render(template)
@@ -485,6 +493,32 @@ final class PanelController: NSObject {
                 target: target,
                 trusted: self.model.accessibilityTrusted,
                 restoreClipboard: self.model.settings.restoreClipboard
+            )
+        }
+    }
+
+    private func presentCalculatorPrompt(for template: String) {
+        let center = NSPoint(x: window.frame.midX, y: window.frame.midY)
+        let target = previousApp
+        hide { [weak self] in
+            guard let self else { return }
+            self.model.refreshPermissions()
+            self.calculatorPrompt.show(
+                center: center,
+                onSubmit: { [weak self] expression in
+                    guard let self else { return }
+                    let rendered = DynamicText.render(template, calculator: expression)
+                    self.model.refreshPermissions()
+                    PasteService.paste(
+                        text: rendered,
+                        target: target,
+                        trusted: self.model.accessibilityTrusted,
+                        restoreClipboard: self.model.settings.restoreClipboard
+                    )
+                },
+                onCancel: { [weak self] in
+                    self?.show()
+                }
             )
         }
     }

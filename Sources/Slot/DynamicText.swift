@@ -51,6 +51,7 @@ enum DynamicDateKind: String, CaseIterable, Identifiable {
 ///
 /// Supported placeholders:
 /// - `{date:yyyy-MM-dd}`, `{time:HH:mm}`, `{datetime:yyyy-MM-dd HH:mm}`
+/// - `{calc}` asks for an expression when the slot is inserted
 /// - `{calc:(1200 + 300) * 0.8}`
 ///
 /// A missing or empty format falls back to the token's default format. Unknown
@@ -61,7 +62,8 @@ enum DynamicText {
         _ template: String,
         now: Date = Date(),
         calendar: Calendar = .current,
-        locale: Locale = Locale.current
+        locale: Locale = Locale.current,
+        calculator: String? = nil
     ) -> String {
         var result = ""
         result.reserveCapacity(template.count)
@@ -91,7 +93,13 @@ enum DynamicText {
                    let close = template[afterOpen...].firstIndex(of: "}") {
                     let body = template[afterOpen..<close]
                     if !body.contains("{"), !body.contains("\n"),
-                       let resolved = resolve(String(body), now: now, calendar: calendar, locale: locale) {
+                       let resolved = resolve(
+                           String(body),
+                           now: now,
+                           calendar: calendar,
+                           locale: locale,
+                           calculator: calculator
+                       ) {
                         result.append(resolved)
                         index = template.index(after: close)
                         continue
@@ -107,6 +115,46 @@ enum DynamicText {
         }
 
         return result
+    }
+
+    /// Whether the template contains a bare `{calc}` that has to be filled in
+    /// by the user after choosing the slot (Return → expression → result).
+    static func requiresCalculatorInput(_ template: String) -> Bool {
+        var index = template.startIndex
+        while index < template.endIndex {
+            let character = template[index]
+            if character == "\\" {
+                let next = template.index(after: index)
+                if next < template.endIndex,
+                   template[next] == "{" || template[next] == "\\" {
+                    index = template.index(after: next)
+                } else {
+                    index = next
+                }
+                continue
+            }
+            if character == "{" {
+                let afterOpen = template.index(after: index)
+                if afterOpen < template.endIndex,
+                   let close = template[afterOpen...].firstIndex(of: "}") {
+                    let body = template[afterOpen..<close]
+                    if !body.contains("{"), !body.contains("\n") {
+                        let parts = body.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
+                        let name = parts.first?
+                            .trimmingCharacters(in: .whitespacesAndNewlines)
+                            .lowercased() ?? ""
+                        let argument = parts.count > 1
+                            ? parts[1].trimmingCharacters(in: .whitespacesAndNewlines)
+                            : ""
+                        if name == "calc", argument.isEmpty {
+                            return true
+                        }
+                    }
+                }
+            }
+            index = template.index(after: index)
+        }
+        return false
     }
 
     /// Formats `date` using an ICU date format pattern such as `yyyy-MM-dd`.
@@ -145,7 +193,8 @@ enum DynamicText {
         _ body: String,
         now: Date,
         calendar: Calendar,
-        locale: Locale
+        locale: Locale,
+        calculator: String?
     ) -> String? {
         let parts = body.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
         guard let first = parts.first else { return nil }
@@ -158,8 +207,13 @@ enum DynamicText {
             return format(now, pattern: pattern, calendar: calendar, locale: locale)
         }
 
-        if name == "calc", let argument {
-            return calculate(argument)
+        if name == "calc" {
+            if let argument, !argument.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                return calculate(argument)
+            }
+            if let calculator {
+                return calculate(calculator)
+            }
         }
 
         return nil

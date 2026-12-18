@@ -679,4 +679,23 @@ final class SlotModelTests: XCTestCase {
         let rendered = DynamicText.render("预算 {calc:(1200 + 300) * 0.8} 元，共 {calc:3*4} 项")
         XCTAssertEqual(rendered, "预算 1200 元，共 12 项")
     }
+
+    func testBareCalculatorPlaceholderAsksForExpressionAtInsertTime() {
+        XCTAssertTrue(DynamicText.requiresCalculatorInput("预算 {calc} 元"))
+        XCTAssertTrue(DynamicText.requiresCalculatorInput("{calc}"))
+        XCTAssertTrue(DynamicText.requiresCalculatorInput("{calc:  }"))
+        XCTAssertFalse(DynamicText.requiresCalculatorInput("{calc:1+2}"))
+        XCTAssertFalse(DynamicText.requiresCalculatorInput(#"\{calc}"#))
+        XCTAssertFalse(DynamicText.requiresCalculatorInput("{unknown}"))
+        XCTAssertFalse(DynamicText.requiresCalculatorInput("plain text"))
+
+        XCTAssertEqual(
+            DynamicText.render("预算 {calc} 元", calculator: "(1200 + 300) * 0.8"),
+            "预算 1200 元"
+        )
+        XCTAssertEqual(DynamicText.render("{calc} + {calc:1+1}", calculator: "2*3"), "6 + 2")
+        // Without an expression the placeholder is left as written.
+        XCTAssertEqual(DynamicText.render("预算 {calc} 元"), "预算 {calc} 元")
+        XCTAssertEqual(DynamicText.render("预算 {calc} 元", calculator: "1/0"), "预算 {calc} 元")
+    }
 }

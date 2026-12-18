@@ -1047,8 +1047,13 @@ struct PresetEditorView: View {
             }
         }
         Divider()
-        Button(L("计算器…")) {
-            dynamicSheet = .calculator
+        Menu(L("计算器")) {
+            Button(L("每次填入时输入算式")) {
+                textEditorController.insert("{calc}")
+            }
+            Button(L("固定算式…")) {
+                dynamicSheet = .calculator
+            }
         }
     }
 
@@ -1500,6 +1505,12 @@ struct PresetEditorView: View {
                                 .stroke(Color.primary.opacity(0.12), lineWidth: 1)
                         )
                     let preview = DynamicText.render(slot.text)
+                    if DynamicText.requiresCalculatorInput(slot.text) {
+                        Text(L("含 {calc}：在面板中选中该格后按 Return 输入算式，结果会与其余文字一起填入。"))
+                            .font(.system(size: 10))
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                     if preview != slot.text {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(L("填入预览（按填入时的时间计算）"))
@@ -1781,7 +1792,7 @@ private struct DynamicCalculatorSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(L("计算器"))
+            Text(L("固定算式"))
                 .font(.system(size: 15, weight: .bold))
             TextField(L("表达式，例如 (1200 + 300) * 0.8"), text: $expression)
                 .textFieldStyle(.roundedBorder)
