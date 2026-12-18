@@ -8,10 +8,11 @@
 
 Slot is a small macOS menu bar utility: press a global shortcut to open a floating panel, pick a slot with the mouse or keyboard, and the saved text is inserted into the app you were using. It supports per-app presets, a searchable icon library, custom captions on icons, and folders (nested up to two levels) that expand on hover or when reached with the arrow keys.
 
-> Current version: **v1.4.3**. See [GitHub Releases](https://github.com/xiray/slot/releases) for downloads and full release notes.
+> Current version: **v1.4.4**. See [GitHub Releases](https://github.com/xiray/slot/releases) for downloads and full release notes.
 
 ## Contents
 
+- [What's new in v1.4.4](#whats-new-in-v144)
 - [What's new in v1.4.3](#whats-new-in-v143)
 - [What's new in v1.4.2](#whats-new-in-v142)
 - [What's new in v1.4.1](#whats-new-in-v141)
@@ -25,6 +26,13 @@ Slot is a small macOS menu bar utility: press a global shortcut to open a floati
 - [Build from source](#build-from-source)
 - [Releasing](#releasing)
 - [Project structure](#project-structure)
+
+## What's new in v1.4.4
+
+- **Dynamic content**: slot text can embed `{date:…}`, `{time:…}`, `{datetime:…}`, and `{calc:…}` placeholders that are recalculated at insertion time
+- **Formats for every occasion**: the preset editor's new **Dynamic** menu offers ready-made date, time, and date-time formats with live examples, plus any custom ICU date pattern; the same date can look different in different slots
+- **Calculator**: supports `+ - * / ^`, parentheses, decimals, and `%`, as well as `×`, `÷`, and full-width parentheses; decimal-accurate results keep up to 10 decimal places
+- **Live preview and safe fallback**: an insert preview appears below the editor; unknown or invalid placeholders are inserted as written, and `\{date}` escapes a literal placeholder
 
 ## What's new in v1.4.3
 
@@ -95,7 +103,8 @@ Slot is a small macOS menu bar utility: press a global shortcut to open a floati
   - Number keys insert top-level slots directly (when there are 10 slots or fewer; 3×3 follows the numeric keypad layout). If the root highlight is on a folder, its number key expands the folder and enters its first child
   - Clicking outside the panel also dismisses it
 - **App presets**: Slot automatically matches a preset to the app you are using, falling back to the global preset. New app presets are copied from the current global preset, including captions and folders
-- **Multi-line text**: slot text can contain line breaks and is inserted as-is; press `Return` while editing, or click **Insert Line Break** to add one at the cursor
+- **Multi-line text**: slot text can contain line breaks; press `Return` while editing, or click **Insert Line Break** to add one at the cursor. Dynamic placeholders are resolved when the slot is inserted
+- **Dynamic content**: slot text can embed `{date:…}`, `{time:…}`, `{datetime:…}`, and `{calc:…}` placeholders that are recalculated at insertion time. Date/time formats are set per placeholder, and the calculator supports the four basic operations, parentheses, powers, and percent
 - **Clipboard protection**: after an automatic paste, the previous clipboard is restored by default so the inserted text is not left behind; can be turned off in **Permissions & Help → Clipboard**
 - **Reliable auto-paste**: after the panel closes, Slot waits until the target app is actually frontmost before sending the paste instead of using a fixed delay. If the target does not respond or the clipboard is changed by something else while waiting, Slot reports it and inserts nothing
 - **Launch at Login**: enable it in **Permissions & Help** to start Slot in the background when you log in to macOS. This is system login-item state and is not included in settings backups
@@ -257,6 +266,33 @@ Edit slot text in **Presets & Slots**:
 - You can also place the cursor where you want it and click **Insert Line Break**.
 - The character and line counts are shown below the editor.
 - When you pick the slot, the text—including line breaks—is inserted as-is.
+
+### Dynamic content (date, time, calculator)
+
+Slot text can contain placeholders that are resolved **at insertion time**. Each placeholder carries its own format, so the same date can look different from one slot to another.
+
+Click **Dynamic** above **Text to insert** to add one:
+
+- **Date / Time / Date & Time**: the menu shows examples rendered with the current date; choose a format to insert it, or **Custom Format…** to enter any ICU date pattern
+- **Calculator**: enter an expression, check the result preview, then insert it
+
+| Placeholder | Meaning | Example result (2026-12-18 21:05) |
+| --- | --- | --- |
+| `{date}` | Date, default `yyyy-MM-dd` | `2026-12-18` |
+| `{date:yyyy年M月d日}` | Date in a specific format | `2026年12月18日` |
+| `{time}` | Time, default `HH:mm` | `21:05` |
+| `{time:HH:mm:ss}` | Time in a specific format | `21:05:30` |
+| `{datetime}` | Date and time, default `yyyy-MM-dd HH:mm` | `2026-12-18 21:05` |
+| `{datetime:yyyy年M月d日 HH:mm}` | Date and time in a specific format | `2026年12月18日 21:05` |
+| `{calc:(1200 + 300) * 0.8}` | Arithmetic expression | `1200` |
+
+Notes:
+
+- Date formats use ICU / `DateFormatter` patterns: `yyyy` year, `MM` month, `dd` day, `HH` hour (24-hour), `hh` hour (12-hour), `mm` minute, `ss` second, `EEEE` weekday, `a` AM/PM. Mind the case difference between `MM` (month) and `mm` (minute), and between `HH` and `hh`.
+- The calculator supports `+ - * / ^`, parentheses, decimals, and `%` (percent: `200 * 10%` = `20`); `×`, `÷`, and full-width parentheses are also accepted. Results keep up to 10 decimal places, and exponents must be integers between -64 and 64.
+- The editor shows the raw placeholder; the **Insert preview** below it shows the result for the current time. Insertion into another app recalculates, so what is saved is the template, not a snapshot of one result.
+- Unknown or invalid placeholders (such as `{calc:1/0}` or `{unknown}`) are inserted as written. To write a literal `{date}`, escape it as `\{date}`.
+- Editing placeholders inside the text field uses the field's own text undo (`⌘Z` undoes typing first, then structural slot edits).
 
 ### Clipboard protection
 

@@ -11,6 +11,14 @@ final class SlotTextEditorController: ObservableObject {
         textView.window?.makeFirstResponder(textView)
         textView.insertNewline(nil)
     }
+
+    /// Inserts text at the current insertion point (or replaces the current
+    /// selection) in the slot's multi-line editor.
+    func insert(_ text: String) {
+        guard let textView else { return }
+        textView.window?.makeFirstResponder(textView)
+        textView.insertText(text, replacementRange: textView.selectedRange())
+    }
 }
 
 /// Plain-text, multi-line editor for a slot's inserted text.

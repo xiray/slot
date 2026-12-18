@@ -753,6 +753,18 @@ private struct FolderLayoutRequest: Equatable {
     let columns: Int
 }
 
+private enum DynamicSheet: Identifiable {
+    case format(DynamicDateKind)
+    case calculator
+
+    var id: String {
+        switch self {
+        case .format(let kind): return "format-\(kind.rawValue)"
+        case .calculator: return "calculator"
+        }
+    }
+}
+
 struct PresetEditorView: View {
     @ObservedObject var model: AppModel
     @Binding var preset: AppPreset
@@ -766,6 +778,7 @@ struct PresetEditorView: View {
     @State private var selectedFolderItem: Int?
     @State private var selectedSubfolderItem: Int?
     @StateObject private var textEditorController = SlotTextEditorController()
+    @State private var dynamicSheet: DynamicSheet?
 
     private var geometry: LayoutGeometry {
         LayoutEngine.geometry(for: model.settings)
@@ -1001,6 +1014,48 @@ struct PresetEditorView: View {
         } message: {
             Text(L("超出新容量的已设置子格将被删除，可用 ⌘Z 撤销。"))
         }
+        .sheet(item: $dynamicSheet) { sheet in
+            switch sheet {
+            case .format(let kind):
+                DynamicFormatSheet(kind: kind) { pattern in
+                    insertDynamicToken(kind: kind, format: pattern)
+                }
+            case .calculator:
+                DynamicCalculatorSheet { expression in
+                    textEditorController.insert("{calc:\(expression)}")
+                }
+            }
+        }
+    }
+
+    /// Menu content for inserting date/time/calculator placeholders. Each
+    /// sample is rendered with the current date and locale so the chosen
+    /// format is immediately obvious.
+    @ViewBuilder
+    private var dynamicContentMenu: some View {
+        ForEach(DynamicDateKind.allCases) { kind in
+            Menu(kind.title) {
+                ForEach(kind.presetFormats, id: \.self) { pattern in
+                    Button("\(DynamicText.sample(kind: kind, format: pattern))  ·  \(pattern)") {
+                        insertDynamicToken(kind: kind, format: pattern)
+                    }
+                }
+                Divider()
+                Button(L("自定义格式…")) {
+                    dynamicSheet = .format(kind)
+                }
+            }
+        }
+        Divider()
+        Button(L("计算器…")) {
+            dynamicSheet = .calculator
+        }
+    }
+
+    private func insertDynamicToken(kind: DynamicDateKind, format: String) {
+        let trimmed = format.trimmingCharacters(in: .whitespacesAndNewlines)
+        let pattern = trimmed.isEmpty ? kind.defaultFormat : trimmed
+        textEditorController.insert("{\(kind.token):\(pattern)}")
     }
 
     private var header: some View {
@@ -1418,9 +1473,21 @@ struct PresetEditorView: View {
                 Divider()
 
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(L("填入的文字"))
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(.secondary)
+                    HStack(spacing: 8) {
+                        Text(L("填入的文字"))
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Menu {
+                            dynamicContentMenu
+                        } label: {
+                            Label(L("动态内容"), systemImage: "sparkles")
+                                .font(.system(size: 11))
+                        }
+                        .menuStyle(.borderlessButton)
+                        .fixedSize()
+                        .help(L("插入日期、时间或计算器，填入时自动计算"))
+                    }
                     SlotTextEditor(text: textBinding, controller: textEditorController)
                         .frame(minHeight: 96, maxHeight: 132)
                         .padding(6)
@@ -1432,6 +1499,25 @@ struct PresetEditorView: View {
                             RoundedRectangle(cornerRadius: 8, style: .continuous)
                                 .stroke(Color.primary.opacity(0.12), lineWidth: 1)
                         )
+                    let preview = DynamicText.render(slot.text)
+                    if preview != slot.text {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(L("填入预览（按填入时的时间计算）"))
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(.secondary)
+                            Text(preview)
+                                .font(.system(size: 11))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(6)
+                                .textSelection(.enabled)
+                        }
+                        .padding(8)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .fill(Color.primary.opacity(0.035))
+                        )
+                    }
                     Text(L("支持多行文字：按 Return 换行，也可以把光标移到需要的位置后点「插入换行」。"))
                         .font(.system(size: 10))
                         .foregroundStyle(.secondary)
@@ -1614,6 +1700,131 @@ private struct PresetUndoKeyMonitor: NSViewRepresentable {
 }
 
 // MARK: - Shortcut
+
+private struct DynamicFormatSheet: View {
+    let kind: DynamicDateKind
+    let onInsert: (String) -> Void
+    @State private var format: String
+    @Environment(\.dismiss) private var dismiss
+
+    init(kind: DynamicDateKind, onInsert: @escaping (String) -> Void) {
+        self.kind = kind
+        self.onInsert = onInsert
+        _format = State(initialValue: kind.defaultFormat)
+    }
+
+    private var trimmedFormat: String {
+        format.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var effectiveFormat: String {
+        trimmedFormat.isEmpty ? kind.defaultFormat : trimmedFormat
+    }
+
+    private var preview: String {
+        DynamicText.format(Date(), pattern: effectiveFormat)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text(Lf("自定义%@格式", kind.title))
+                .font(.system(size: 15, weight: .bold))
+            TextField(L("格式（例如 yyyy-MM-dd）"), text: $format)
+                .textFieldStyle(.roundedBorder)
+            Text(L("占位符：yyyy 年、MM 月、dd 日、HH 时（24 小时制）、hh 时（12 小时制）、mm 分、ss 秒、EEEE 星期、a 上午 / 下午。"))
+                .font(.system(size: 10))
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 8) {
+                Text(L("预览"))
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                Text(preview)
+                    .font(.system(size: 12, design: .monospaced))
+                    .textSelection(.enabled)
+            }
+            .padding(10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(Color.primary.opacity(0.04))
+            )
+            HStack {
+                Spacer()
+                Button(L("取消")) { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+                Button(L("插入")) {
+                    onInsert(effectiveFormat)
+                    dismiss()
+                }
+                .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(20)
+        .frame(width: 420)
+    }
+}
+
+private struct DynamicCalculatorSheet: View {
+    let onInsert: (String) -> Void
+    @State private var expression = ""
+    @Environment(\.dismiss) private var dismiss
+
+    private var trimmed: String {
+        expression.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var result: String? {
+        guard !trimmed.isEmpty else { return nil }
+        return DynamicText.calculate(trimmed)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text(L("计算器"))
+                .font(.system(size: 15, weight: .bold))
+            TextField(L("表达式，例如 (1200 + 300) * 0.8"), text: $expression)
+                .textFieldStyle(.roundedBorder)
+            Text(L("支持 + - * / ^、括号和百分号 %，例如 1200*0.8 或 2^10。计算会在每次填入时重新进行。"))
+                .font(.system(size: 10))
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 8) {
+                Text(L("计算结果"))
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                if let result {
+                    Text(result)
+                        .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                        .textSelection(.enabled)
+                } else {
+                    Text(trimmed.isEmpty ? "—" : L("表达式无效"))
+                        .font(.system(size: 12))
+                        .foregroundStyle(trimmed.isEmpty ? Color.secondary : Color.red)
+                }
+            }
+            .padding(10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(Color.primary.opacity(0.04))
+            )
+            HStack {
+                Spacer()
+                Button(L("取消")) { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+                Button(L("插入")) {
+                    onInsert(trimmed)
+                    dismiss()
+                }
+                .keyboardShortcut(.defaultAction)
+                .disabled(result == nil)
+            }
+        }
+        .padding(20)
+        .frame(width: 420)
+    }
+}
 
 struct ShortcutSettingsView: View {
     @ObservedObject var model: AppModel

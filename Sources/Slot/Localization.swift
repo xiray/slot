@@ -61,6 +61,26 @@ enum L10n {
         "目标应用没有响应，未填入文字": "The target app didn't respond; nothing was inserted.",
         "剪贴板已变化，未自动填入": "The clipboard changed, so nothing was pasted.",
         "无法写入剪贴板，未填入文字": "Couldn't write to the clipboard; nothing was inserted.",
+        "填入预览（按填入时的时间计算）": "Insert preview (computed when inserted)",
+
+        // Dynamic content
+        "日期": "Date",
+        "时间": "Time",
+        "日期时间": "Date & Time",
+        "动态内容": "Dynamic",
+        "插入日期、时间或计算器，填入时自动计算": "Insert a date, time, or calculator that updates when inserted",
+        "自定义格式…": "Custom Format…",
+        "计算器…": "Calculator…",
+        "自定义%@格式": "Custom %@ Format",
+        "格式（例如 yyyy-MM-dd）": "Format (e.g. yyyy-MM-dd)",
+        "占位符：yyyy 年、MM 月、dd 日、HH 时（24 小时制）、hh 时（12 小时制）、mm 分、ss 秒、EEEE 星期、a 上午 / 下午。": "Placeholders: yyyy year, MM month, dd day, HH hour (24-hour), hh hour (12-hour), mm minute, ss second, EEEE weekday, a AM/PM.",
+        "预览": "Preview",
+        "插入": "Insert",
+        "计算器": "Calculator",
+        "表达式，例如 (1200 + 300) * 0.8": "Expression, e.g. (1200 + 300) * 0.8",
+        "支持 + - * / ^、括号和百分号 %，例如 1200*0.8 或 2^10。计算会在每次填入时重新进行。": "Supports + - * / ^, parentheses, and percent %, e.g. 1200*0.8 or 2^10. The calculation runs again each time the slot is inserted.",
+        "计算结果": "Result",
+        "表达式无效": "Invalid expression",
 
         // Onboarding
         "语言": "Language",

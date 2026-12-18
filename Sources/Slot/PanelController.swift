@@ -466,7 +466,10 @@ final class PanelController: NSObject {
         insertText(item.text)
     }
 
-    private func insertText(_ text: String) {
+    private func insertText(_ template: String) {
+        // Dynamic placeholders such as {date:yyyy-MM-dd} are resolved at the
+        // moment of insertion so every slot keeps its own format.
+        let text = DynamicText.render(template)
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             hide {
                 Toast.shared.show(L("这个格子还没有设置文字"))

@@ -605,4 +605,78 @@ final class SlotModelTests: XCTestCase {
         XCTAssertEqual(model.settings.presets.count, initialCount)
         XCTAssertFalse(model.settings.presets.contains { $0.bundleID == "com.example.app" })
     }
+
+    // MARK: - Dynamic text
+
+    private func fixedDate() throws -> (Date, Calendar) {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "Asia/Shanghai"))
+        let components = DateComponents(
+            year: 2026, month: 12, day: 18, hour: 21, minute: 5, second: 30
+        )
+        let date = try XCTUnwrap(calendar.date(from: components))
+        return (date, calendar)
+    }
+
+    func testDynamicDateAndTimeFormatsArePerOccurrence() throws {
+        let (date, calendar) = try fixedDate()
+        let locale = Locale(identifier: "en_US_POSIX")
+        func render(_ template: String) -> String {
+            DynamicText.render(template, now: date, calendar: calendar, locale: locale)
+        }
+
+        XCTAssertEqual(render("{date:yyyy-MM-dd}"), "2026-12-18")
+        XCTAssertEqual(render("{date:yyyy年M月d日}"), "2026年12月18日")
+        XCTAssertEqual(render("{time:HH:mm}"), "21:05")
+        XCTAssertEqual(render("{time:HH:mm:ss}"), "21:05:30")
+        XCTAssertEqual(render("{datetime:yyyy-MM-dd HH:mm}"), "2026-12-18 21:05")
+        XCTAssertEqual(render("{date:EEEE}"), "Friday")
+
+        // A missing or empty format falls back to the documented default.
+        XCTAssertEqual(render("{date}"), "2026-12-18")
+        XCTAssertEqual(render("{time}"), "21:05")
+        XCTAssertEqual(render("{datetime}"), "2026-12-18 21:05")
+        XCTAssertEqual(render("{date:}"), "2026-12-18")
+
+        // The same keyword can use different formats in the same template.
+        XCTAssertEqual(
+            render("开始：{date:yyyy/MM/dd} {time:HH:mm}；截止：{date:M月d日}"),
+            "开始：2026/12/18 21:05；截止：12月18日"
+        )
+    }
+
+    func testDynamicCalculatorArithmetic() {
+        XCTAssertEqual(DynamicText.calculate("1+2*3"), "7")
+        XCTAssertEqual(DynamicText.calculate("(1+2)*3"), "9")
+        XCTAssertEqual(DynamicText.calculate("10-4-3"), "3")
+        XCTAssertEqual(DynamicText.calculate("0.1+0.2"), "0.3")
+        XCTAssertEqual(DynamicText.calculate("10/4"), "2.5")
+        XCTAssertEqual(DynamicText.calculate("2^10"), "1024")
+        XCTAssertEqual(DynamicText.calculate("2^3^2"), "512")
+        XCTAssertEqual(DynamicText.calculate("-3 + 5"), "2")
+        XCTAssertEqual(DynamicText.calculate("6×7"), "42")
+        XCTAssertEqual(DynamicText.calculate("8÷2"), "4")
+        XCTAssertEqual(DynamicText.calculate("200 * 10%"), "20")
+        XCTAssertEqual(DynamicText.calculate("(1200 + 300) * 0.8"), "1200")
+        XCTAssertEqual(DynamicText.calculate("1/3"), "0.3333333333")
+
+        XCTAssertNil(DynamicText.calculate("1/0"))
+        XCTAssertNil(DynamicText.calculate("1+"))
+        XCTAssertNil(DynamicText.calculate("(1+2"))
+        XCTAssertNil(DynamicText.calculate("abc"))
+        XCTAssertNil(DynamicText.calculate("2^1.5"))
+        XCTAssertNil(DynamicText.calculate(""))
+    }
+
+    func testDynamicTextLeavesUnknownAndEscapedBracesAlone() {
+        XCTAssertEqual(DynamicText.render("Hello, world"), "Hello, world")
+        XCTAssertEqual(DynamicText.render(#"{"a": 1, "b": {2}}"#), #"{"a": 1, "b": {2}}"#)
+        XCTAssertEqual(DynamicText.render("{unknown:format}"), "{unknown:format}")
+        XCTAssertEqual(DynamicText.render("{calc:1/0}"), "{calc:1/0}")
+        XCTAssertEqual(DynamicText.render(#"\{date:yyyy-MM-dd}"#), "{date:yyyy-MM-dd}")
+        XCTAssertEqual(DynamicText.render(#"C:\Users\name"#), #"C:\Users\name"#)
+
+        let rendered = DynamicText.render("预算 {calc:(1200 + 300) * 0.8} 元，共 {calc:3*4} 项")
+        XCTAssertEqual(rendered, "预算 1200 元，共 12 项")
+    }
 }
