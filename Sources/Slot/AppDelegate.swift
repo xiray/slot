@@ -219,6 +219,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
     // MARK: - Menu actions
 
+    /// Reached through the responder chain only when the focused text view
+    /// could not handle the edit itself, so text undo keeps working while
+    /// structural preset edits (drag, compact, folder changes, …) can also be
+    /// undone from the Edit menu or with ⌘Z.
+    @objc func undo(_ sender: Any?) {
+        guard NSApp.keyWindow === settingsWindow, model.canUndo else {
+            NSSound.beep()
+            return
+        }
+        model.undoPresetEdit()
+    }
+
+    @objc func redo(_ sender: Any?) {
+        guard NSApp.keyWindow === settingsWindow, model.canRedo else {
+            NSSound.beep()
+            return
+        }
+        model.redoPresetEdit()
+    }
+
     private func refreshLocalizedChrome() {
         if lastChromeLanguage != model.settings.language {
             lastChromeLanguage = model.settings.language

@@ -7,6 +7,12 @@ final class AppModel: ObservableObject {
     @Published var settings: AppSettings {
         didSet {
             L10n.language = settings.language
+            // Any edit made after an undo (typing, picking an icon, …) starts
+            // a new branch, so a stale redo snapshot must not be replayed.
+            if !isApplyingPresetUndo, oldValue.presets != settings.presets {
+                redoStack.removeAll()
+                updateUndoFlags()
+            }
             scheduleSave()
         }
     }
@@ -35,6 +41,15 @@ final class AppModel: ObservableObject {
 
     var lastExternalApp: NSRunningApplication?
 
+    // MARK: - Preset undo / redo
+
+    private var undoStack: [[AppPreset]] = []
+    private var redoStack: [[AppPreset]] = []
+    private var isApplyingPresetUndo = false
+    private let maxUndoDepth = 50
+    @Published private(set) var canUndo = false
+    @Published private(set) var canRedo = false
+
     private let storeURL: URL
     private var saveWorkItem: DispatchWorkItem?
 
@@ -47,22 +62,23 @@ final class AppModel: ObservableObject {
         globalPreset.id
     }
 
-    init() {
+    private static func defaultStoreURL() -> URL {
         let supportDirectory = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Application Support")
         let directory = supportDirectory.appendingPathComponent("Slot", isDirectory: true)
         #if DEBUG
         if let overridePath = ProcessInfo.processInfo.environment["SLOT_SETTINGS_PATH"], !overridePath.isEmpty {
-            self.storeURL = URL(fileURLWithPath: overridePath)
-        } else {
-            self.storeURL = directory.appendingPathComponent("settings.json")
+            return URL(fileURLWithPath: overridePath)
         }
-        #else
-        self.storeURL = directory.appendingPathComponent("settings.json")
         #endif
+        return directory.appendingPathComponent("settings.json")
+    }
+
+    init(storeURL: URL? = nil) {
+        self.storeURL = storeURL ?? Self.defaultStoreURL()
 
         var loaded: AppSettings
-        if let data = try? Data(contentsOf: storeURL),
+        if let data = try? Data(contentsOf: self.storeURL),
            let decoded = try? JSONDecoder().decode(AppSettings.self, from: data) {
             loaded = decoded
         } else {
@@ -116,6 +132,10 @@ final class AppModel: ObservableObject {
         let data = try Data(contentsOf: url)
         let decoded = try JSONDecoder().decode(AppSettings.self, from: data)
         settings = AppModel.normalize(decoded)
+        // Import replaces the whole settings file; old preset snapshots no
+        // longer relate to it, and a partial "preset-only" undo would be
+        // misleading, so start with a clean history.
+        resetPresetUndoHistory()
     }
 
     private func writeToDisk() {
@@ -131,7 +151,57 @@ final class AppModel: ObservableObject {
         }
     }
 
-    // MARK: - Lookups & bindings
+    // MARK: - Preset undo / redo (continued)
+
+    /// Captures the current preset list before a structural edit: drag and
+    /// drop, compacting, folder/capacity changes, deleting a preset, ….
+    /// Typing is intentionally not captured here because the text views keep
+    /// their own undo history.
+    func recordPresetUndo() {
+        guard !isApplyingPresetUndo else { return }
+        undoStack.append(settings.presets)
+        if undoStack.count > maxUndoDepth {
+            undoStack.removeFirst(undoStack.count - maxUndoDepth)
+        }
+        redoStack.removeAll()
+        updateUndoFlags()
+    }
+
+    func undoPresetEdit() {
+        guard let previous = undoStack.popLast() else { return }
+        redoStack.append(settings.presets)
+        if redoStack.count > maxUndoDepth {
+            redoStack.removeFirst(redoStack.count - maxUndoDepth)
+        }
+        applyPresets(previous)
+    }
+
+    func redoPresetEdit() {
+        guard let next = redoStack.popLast() else { return }
+        undoStack.append(settings.presets)
+        if undoStack.count > maxUndoDepth {
+            undoStack.removeFirst(undoStack.count - maxUndoDepth)
+        }
+        applyPresets(next)
+    }
+
+    func resetPresetUndoHistory() {
+        undoStack.removeAll()
+        redoStack.removeAll()
+        updateUndoFlags()
+    }
+
+    private func applyPresets(_ presets: [AppPreset]) {
+        isApplyingPresetUndo = true
+        settings.presets = presets
+        isApplyingPresetUndo = false
+        updateUndoFlags()
+    }
+
+    private func updateUndoFlags() {
+        if canUndo != !undoStack.isEmpty { canUndo = !undoStack.isEmpty }
+        if canRedo != !redoStack.isEmpty { canRedo = !redoStack.isEmpty }
+    }
 
     func presetForApp(_ bundleID: String?) -> AppPreset {
         guard let bundleID, !bundleID.isEmpty else { return globalPreset }
@@ -184,6 +254,7 @@ final class AppModel: ObservableObject {
             _ = existing
             return
         }
+        recordPresetUndo()
         var newPreset = AppPreset(bundleID: bundleID, name: name, slots: globalPreset.slots)
         while newPreset.slots.count < LayoutEngine.maxSlotCount {
             newPreset.slots.append(SlotContent(icon: "square.dashed", text: ""))
@@ -194,6 +265,7 @@ final class AppModel: ObservableObject {
     func deletePreset(id: UUID) {
         guard let index = settings.presets.firstIndex(where: { $0.id == id }) else { return }
         guard !settings.presets[index].isGlobal else { return }
+        recordPresetUndo()
         settings.presets.remove(at: index)
     }
 
@@ -212,6 +284,7 @@ final class AppModel: ObservableObject {
         }
         updated.language = language
         settings = updated
+        resetPresetUndoHistory()
     }
 
     func layoutGeometry(for settings: AppSettings? = nil) -> LayoutGeometry {

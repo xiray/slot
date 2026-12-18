@@ -617,6 +617,7 @@ struct PresetsSettingsView: View {
                 addPreset(entry)
             }
         }
+        .background(PresetUndoKeyMonitor(model: model))
     }
 
     private var presetList: some View {
@@ -988,7 +989,7 @@ struct PresetEditorView: View {
             Button(L("取消"), role: .cancel) {}
             Button(L("取消文件夹"), role: .destructive) { removeFolder() }
         } message: {
-            Text(L("文件夹内的所有子格内容都会被删除，无法恢复。"))
+            Text(L("文件夹内的所有子格内容都会被删除，可用 ⌘Z 撤销。"))
         }
         .alert(L("减少文件夹容量？"), isPresented: $showFolderResizeConfirm) {
             Button(L("取消"), role: .cancel) { pendingFolderLayout = nil }
@@ -998,7 +999,7 @@ struct PresetEditorView: View {
                 }
             }
         } message: {
-            Text(L("超出新容量的已设置子格将被删除，无法恢复。"))
+            Text(L("超出新容量的已设置子格将被删除，可用 ⌘Z 撤销。"))
         }
     }
 
@@ -1018,6 +1019,24 @@ struct PresetEditorView: View {
                     .foregroundStyle(.secondary)
             }
             Spacer()
+            Button {
+                model.undoPresetEdit()
+            } label: {
+                Label(L("撤销"), systemImage: "arrow.uturn.backward")
+                    .font(.system(size: 11))
+            }
+            .buttonStyle(.borderless)
+            .disabled(!model.canUndo)
+            .help(L("撤销上一步格子调整（⌘Z）"))
+            Button {
+                model.redoPresetEdit()
+            } label: {
+                Label(L("重做"), systemImage: "arrow.uturn.forward")
+                    .font(.system(size: 11))
+            }
+            .buttonStyle(.borderless)
+            .disabled(!model.canRedo)
+            .help(L("重做上一步格子调整（⇧⌘Z）"))
             Button {
                 compactCurrentContainer()
             } label: {
@@ -1175,6 +1194,7 @@ struct PresetEditorView: View {
             }
         }
         pendingFolderLayout = nil
+        model.recordPresetUndo()
         writeSlot(updated)
     }
 
@@ -1182,7 +1202,10 @@ struct PresetEditorView: View {
         guard let payload = PresetDragPayload(token: token) else { return false }
         var updated = preset
         guard updated.drop(payload, on: targetPath) else { return false }
-        preset = updated
+        if updated.slots != preset.slots {
+            model.recordPresetUndo()
+            preset = updated
+        }
         select(path: targetPath)
         return true
     }
@@ -1199,16 +1222,22 @@ struct PresetEditorView: View {
         if activePath.count == 3, let folderItem = activeFolderItem {
             let folderPath = [safeSlot, folderItem]
             updated.compactFolder(at: folderPath)
+            guard updated.slots != preset.slots else { return }
+            model.recordPresetUndo()
             preset = updated
             selectedSubfolderItem = updated.content(at: folderPath)?.visibleFolderIndices.first
         } else if activePath.count == 2 {
             let folderPath = [safeSlot]
             updated.compactFolder(at: folderPath)
+            guard updated.slots != preset.slots else { return }
+            model.recordPresetUndo()
             preset = updated
             selectedFolderItem = updated.content(at: folderPath)?.visibleFolderIndices.first
             selectedSubfolderItem = nil
         } else {
             updated.compactRootSlots()
+            guard updated.slots != preset.slots else { return }
+            model.recordPresetUndo()
             preset = updated
             selectedFolderItem = nil
             selectedSubfolderItem = nil
@@ -1422,6 +1451,8 @@ struct PresetEditorView: View {
                         .disabled(slot.text.isEmpty)
                         Button(L("清空文字")) {
                             var updated = readSlot()
+                            guard !updated.text.isEmpty else { return }
+                            model.recordPresetUndo()
                             updated.text = ""
                             writeSlot(updated)
                         }
@@ -1454,6 +1485,7 @@ struct PresetEditorView: View {
             updated.icon = "folder.fill"
         }
         selectedSubfolderItem = nil
+        model.recordPresetUndo()
         writeSlot(updated)
     }
 
@@ -1467,6 +1499,7 @@ struct PresetEditorView: View {
             updated.icon = "circle.fill"
         }
         selectedSubfolderItem = nil
+        model.recordPresetUndo()
         writeSlot(updated)
     }
 
@@ -1497,6 +1530,85 @@ struct PresetEditorView: View {
             selectedSlot = count - 1
         } else if selectedSlot < 0 {
             selectedSlot = 0
+        }
+    }
+}
+
+/// Routes ⌘Z / ⇧⌘Z to the preset undo stack when the preset editor is on
+/// screen and the focused text view has no edit of its own to undo.
+private struct PresetUndoKeyMonitor: NSViewRepresentable {
+    @ObservedObject var model: AppModel
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(model: model)
+    }
+
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        context.coordinator.view = view
+        context.coordinator.install()
+        return view
+    }
+
+    func updateNSView(_ nsView: NSView, context: Context) {
+        context.coordinator.model = model
+    }
+
+    static func dismantleNSView(_ nsView: NSView, coordinator: Coordinator) {
+        coordinator.uninstall()
+    }
+
+    final class Coordinator {
+        var model: AppModel
+        weak var view: NSView?
+        private var monitor: Any?
+
+        init(model: AppModel) {
+            self.model = model
+        }
+
+        func install() {
+            guard monitor == nil else { return }
+            monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+                guard let self else { return event }
+                return self.handle(event)
+            }
+        }
+
+        func uninstall() {
+            if let monitor {
+                NSEvent.removeMonitor(monitor)
+                self.monitor = nil
+            }
+        }
+
+        private func handle(_ event: NSEvent) -> NSEvent? {
+            guard event.window === view?.window,
+                  event.charactersIgnoringModifiers?.lowercased() == "z" else { return event }
+            let modifiers = event.modifierFlags.intersection([.command, .shift, .option, .control])
+            switch modifiers {
+            case [.command, .shift]:
+                if textViewCanUndo(redo: true) { return event }
+                guard model.canRedo else { return event }
+                model.redoPresetEdit()
+                return nil
+            case [.command]:
+                if textViewCanUndo(redo: false) { return event }
+                guard model.canUndo else { return event }
+                model.undoPresetEdit()
+                return nil
+            default:
+                return event
+            }
+        }
+
+        /// Text fields and the slot editor use the window's undo manager; only
+        /// when they have nothing left to undo does the shortcut fall through
+        /// to structural preset undo.
+        private func textViewCanUndo(redo: Bool) -> Bool {
+            guard let textView = view?.window?.firstResponder as? NSTextView,
+                  let undoManager = textView.undoManager else { return false }
+            return redo ? undoManager.canRedo : undoManager.canUndo
         }
     }
 }

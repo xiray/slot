@@ -546,4 +546,63 @@ final class SlotModelTests: XCTestCase {
         XCTAssertFalse(IconLibrary.filteredGroups(for: .emoji, query: "咖啡").isEmpty)
         XCTAssertTrue(IconLibrary.filteredGroups(for: .symbols, query: "no-such-icon-xyz").isEmpty)
     }
+
+    // MARK: - Preset undo / redo
+
+    func testPresetUndoRedoRestoresSnapshotsAndNewEditsClearRedo() throws {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("slot-undo-test-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let model = AppModel(storeURL: url)
+        let original = model.settings.presets
+        XCTAssertFalse(model.canUndo)
+        XCTAssertFalse(model.canRedo)
+
+        model.recordPresetUndo()
+        model.settings.presets[0].slots[0].text = "first"
+        model.recordPresetUndo()
+        model.settings.presets[0].slots[0].text = "second"
+        XCTAssertTrue(model.canUndo)
+
+        model.undoPresetEdit()
+        XCTAssertEqual(model.settings.presets[0].slots[0].text, "first")
+        XCTAssertTrue(model.canUndo)
+        XCTAssertTrue(model.canRedo)
+
+        model.undoPresetEdit()
+        XCTAssertEqual(model.settings.presets, original)
+        XCTAssertFalse(model.canUndo)
+
+        model.redoPresetEdit()
+        XCTAssertEqual(model.settings.presets[0].slots[0].text, "first")
+
+        // A new edit starts a new branch and discards the stale redo snapshot.
+        model.settings.presets[0].slots[1].text = "typed"
+        XCTAssertFalse(model.canRedo)
+
+        model.undoPresetEdit()
+        XCTAssertEqual(model.settings.presets, original)
+        XCTAssertFalse(model.canUndo)
+    }
+
+    func testAddingAndDeletingPresetsIsUndoable() throws {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("slot-undo-presets-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let model = AppModel(storeURL: url)
+        let initialCount = model.settings.presets.count
+
+        model.addAppPreset(bundleID: "com.example.app", name: "Example")
+        XCTAssertEqual(model.settings.presets.count, initialCount + 1)
+        XCTAssertTrue(model.canUndo)
+
+        model.deletePreset(id: model.settings.presets.last!.id)
+        XCTAssertEqual(model.settings.presets.count, initialCount)
+
+        model.undoPresetEdit()
+        XCTAssertEqual(model.settings.presets.count, initialCount + 1)
+        model.undoPresetEdit()
+        XCTAssertEqual(model.settings.presets.count, initialCount)
+        XCTAssertFalse(model.settings.presets.contains { $0.bundleID == "com.example.app" })
+    }
 }

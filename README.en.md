@@ -8,10 +8,11 @@
 
 Slot is a small macOS menu bar utility: press a global shortcut to open a floating panel, pick a slot with the mouse or keyboard, and the saved text is inserted into the app you were using. It supports per-app presets, a searchable icon library, custom captions on icons, and folders (nested up to two levels) that expand on hover or when reached with the arrow keys.
 
-> Current version: **v1.4.2**. See [GitHub Releases](https://github.com/xiray/slot/releases) for downloads and full release notes.
+> Current version: **v1.4.3**. See [GitHub Releases](https://github.com/xiray/slot/releases) for downloads and full release notes.
 
 ## Contents
 
+- [What's new in v1.4.3](#whats-new-in-v143)
 - [What's new in v1.4.2](#whats-new-in-v142)
 - [What's new in v1.4.1](#whats-new-in-v141)
 - [What's new in v1.4.0](#whats-new-in-v140)
@@ -24,6 +25,12 @@ Slot is a small macOS menu bar utility: press a global shortcut to open a floati
 - [Build from source](#build-from-source)
 - [Releasing](#releasing)
 - [Project structure](#project-structure)
+
+## What's new in v1.4.3
+
+- **More reliable auto-paste**: after the panel closes, Slot waits until the target app is actually frontmost before sending the paste instead of using a fixed delay. If the target does not respond or the clipboard is changed by something else while waiting, Slot reports it and inserts nothing
+- **Undo / redo in the preset editor**: `⌘Z` / `⇧⌘Z` and editor toolbar buttons, with up to 50 steps. Covers drag reordering and cross-level moves / swaps, compacting, making or removing folders, changing folder capacity or columns, deleting presets, and clearing text; text fields keep their own undo history
+- **Deletions are recoverable**: removing a folder or reducing capacity can now be undone with `⌘Z`, and the confirmation messages say so
 
 ## What's new in v1.4.2
 
@@ -79,6 +86,7 @@ Slot is a small macOS menu bar utility: press a global shortcut to open a floati
 - **Icon captions**: up to 12 characters shown under an icon; they are not inserted
 - **Folders nested up to two levels**: top-level slots and children of top-level folders can become folders; children of a level-2 folder cannot. Each folder has its own capacity (1–16) and column count (1–4), hides unused placeholders, and compacts configured children. Each card opens beside its parent folder; a second-level card avoids its parent card and stays on screen. The card size is independently adjustable
 - **Drag to organize**: reorder top-level slots, folder children, and grandchildren; drag slots across levels or out of folders; and compact unused placeholders with one click
+- **Undo / redo**: the preset editor supports `⌘Z` / `⇧⌘Z` (also available as toolbar buttons) for structural edits such as drag moves and swaps, compacting, making or removing folders, changing folder capacity, and deleting presets, with up to 50 steps. Text fields keep their own undo history
 - **Ways to choose a slot**
   - Hover to highlight, click to insert
   - Hover over a folder, or move the root highlight onto it with the arrow keys, to expand it immediately
@@ -89,6 +97,7 @@ Slot is a small macOS menu bar utility: press a global shortcut to open a floati
 - **App presets**: Slot automatically matches a preset to the app you are using, falling back to the global preset. New app presets are copied from the current global preset, including captions and folders
 - **Multi-line text**: slot text can contain line breaks and is inserted as-is; press `Return` while editing, or click **Insert Line Break** to add one at the cursor
 - **Clipboard protection**: after an automatic paste, the previous clipboard is restored by default so the inserted text is not left behind; can be turned off in **Permissions & Help → Clipboard**
+- **Reliable auto-paste**: after the panel closes, Slot waits until the target app is actually frontmost before sending the paste instead of using a fixed delay. If the target does not respond or the clipboard is changed by something else while waiting, Slot reports it and inserts nothing
 - **Launch at Login**: enable it in **Permissions & Help** to start Slot in the background when you log in to macOS. This is system login-item state and is not included in settings backups
 - **Settings export / import**: export the language, layout, colors, shortcut, all presets (including captions and folders), and clipboard setting to a JSON file, or restore from one
 - **English and Chinese UI**: switch at any time from Onboarding or Settings; changes take effect immediately
@@ -166,7 +175,7 @@ An icon caption is a short label shown inside a dot when an icon alone is hard t
 
 ### Folders
 
-Select any top-level slot in **Presets & Slots** and click **Make Folder**. Its icon, caption, and inserted text are preserved, but a folder does not insert text directly. Clicking **Remove Folder…** deletes all children after a confirmation.
+Select any top-level slot in **Presets & Slots** and click **Make Folder**. Its icon, caption, and inserted text are preserved, but a folder does not insert text directly. Clicking **Remove Folder…** deletes all children after a confirmation; the deletion can still be undone with `⌘Z`.
 
 Rules:
 
@@ -195,7 +204,7 @@ Select a folder in **Presets & Slots** and use **Folder layout** on the right to
 
 - **Presets**: `2×2` (capacity 4, 2 columns), `3×3` (capacity 9, 3 columns), and `4×4` (capacity 16, 4 columns).
 - **Capacity**: a 1–16 stepper; **Columns**: a 1–4 stepper. Rows are calculated as `ceil(capacity ÷ columns)`.
-- **Reducing capacity**: if configured children exist beyond the new limit, a confirmation appears. Confirming deletes those children permanently. Removing only empty placeholders does not prompt.
+- **Reducing capacity**: if configured children exist beyond the new limit, a confirmation appears. Confirming deletes those children, which can be restored with `⌘Z`. Removing only empty placeholders does not prompt.
 - **Hiding placeholders**: a child counts as unused only when its caption and inserted text are both empty and its icon is empty or a placeholder (`square.dashed` / `circle.fill`). Unused children are not shown in the panel; configured children wrap into the current column count and are compacted. For example, 3 configured children with 2 columns render as two rows (2 + 1) without leaving a gap.
 - **All empty**: an empty folder does not expand in the panel; clicking or confirming it shows **This folder has no configured items yet**.
 - **Settings preview**: the left side shows the full editable grid for the capacity and columns, including placeholders; the panel preview shows only configured children.
@@ -210,6 +219,13 @@ Use the mouse in the preset editor previews:
 - **Folder nesting**: dropping one top-level folder onto another top-level folder with a free child position places it inside as a level-2 folder.
 - **Cross-level moves and swaps**: a folder child can be dragged onto a root slot, a child of another folder, or a level-2 folder: it moves out, swaps, or enters that folder's first free position respectively. Folder nesting is limited to two levels, and a folder cannot be dropped into its own descendant.
 - **Compact**: the **Compact** button in the editor header groups configured slots or children of the current container at the front in their existing order and moves placeholders to the end without changing any content.
+
+### Undo and redo
+
+- Undo covers edits that change the preset structure: drag reordering, cross-level moves and swaps, compacting, making or removing folders, changing folder capacity or columns, deleting a preset, and the **Clear Text** button. The most recent 50 steps are kept.
+- Use the **Undo** / **Redo** buttons in the editor header, press `⌘Z` / `⇧⌘Z` on the **Presets & Slots** page, or use **Edit → Undo / Redo** in the menu bar.
+- Text fields (the multi-line editor and the icon caption field) keep their own undo history: with focus in a text field, `⌘Z` undoes typing first and only falls through to structural undo when there is nothing left to undo in the text.
+- Making a new edit after undoing discards the old redo branch, matching the usual editor behavior.
 
 ### Folder card size
 
@@ -278,7 +294,7 @@ With the root folder focused, press `→`, `Space`, or `Return` to enter the fir
 A child is shown only if it has at least one configured value (an icon caption, inserted text, or an icon that is not a placeholder). Check the editable grid on the left in **Presets & Slots** and fill the empty slot; alternatively, the folder capacity may have been reduced and the child beyond the limit deleted after confirmation.
 
 **How do I reorder slots or move them into and out of folders?**
-Drag configured slots directly in the preset editor preview. Dropping onto a folder puts the slot in its first free position; dropping onto a specific child swaps places. Drag a child onto an empty root slot to move it out, or onto another folder to move it in. **Compact** in the header groups configured slots at the front and moves placeholders to the end.
+Drag configured slots directly in the preset editor preview. Dropping onto a folder puts the slot in its first free position; dropping onto a specific child swaps places. Drag a child onto an empty root slot to move it out, or onto another folder to move it in. **Compact** in the header groups configured slots at the front and moves placeholders to the end. If a drag goes wrong, press `⌘Z` to undo and `⇧⌘Z` to redo.
 
 **The folder disappears when I move the pointer toward its children?**
 Update to v1.2.1 or later. Earlier versions collapsed the folder while the pointer crossed other top-level slots; hover paths no longer close an expanded folder.
@@ -386,7 +402,7 @@ Run the automated tests:
 swift test
 ```
 
-They cover old-settings compatibility, caption/folder encoding and decoding, two-level folder preservation and cleanup beyond two levels, folder capacity/columns and configured-child detection, compact wrapping after placeholders are hidden, empty folders, root/child/grandchild drag reordering and cross-level swaps, second-level card anchoring, compacting, folder-size independence, all four anchored expansion directions and screen bounds, root/card positions inside the expanded window, and the validity and uniqueness of the built-in SF Symbol library.
+They cover old-settings compatibility, caption/folder encoding and decoding, two-level folder preservation and cleanup beyond two levels, folder capacity/columns and configured-child detection, compact wrapping after placeholders are hidden, empty folders, root/child/grandchild drag reordering and cross-level swaps, second-level card anchoring, compacting, preset undo/redo and undo of adding/deleting presets, folder-size independence, all four anchored expansion directions and screen bounds, root/card positions inside the expanded window, and the validity and uniqueness of the built-in SF Symbol library.
 
 ## Releasing
 
