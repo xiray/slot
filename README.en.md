@@ -133,6 +133,19 @@ Slot is a small macOS menu bar utility: press a global shortcut to open a floati
 - macOS 13 or later
 - Accessibility permission is used to listen for the global shortcut and perform automatic pasting
 
+### Install with Homebrew
+
+Slot is also available through its Homebrew tap ([xiray/homebrew-tap](https://github.com/xiray/homebrew-tap)):
+
+```bash
+brew install --cask xiray/tap/slot
+```
+
+If Homebrew reports that the tap is untrusted (`Refusing to load cask ... from untrusted tap`), run `brew trust xiray/tap` and try again.
+
+- Upgrade: `brew upgrade --cask slot`
+- Uninstall: `brew uninstall --cask slot`; add `--zap` to also remove settings, preferences, and caches
+
 ### Download
 
 Download the latest version from [GitHub Releases](https://github.com/xiray/slot/releases/latest):
@@ -363,7 +376,7 @@ Make sure Slot is in the Applications folder and allowed in **System Settings â†
 Export the settings JSON on the old Mac and import it on the new one. Captions and folders move with it.
 
 **How do I uninstall Slot?**
-Quit Slot from the menu bar, then delete `/Applications/Slot.app`. To remove all data as well, delete `~/Library/Application Support/Slot/` and run:
+Quit Slot from the menu bar. If you installed it with Homebrew, run `brew uninstall --cask slot` (adding `--zap` also removes settings, preferences, and caches); otherwise delete `/Applications/Slot.app`. To remove all data as well, delete `~/Library/Application Support/Slot/` and run:
 
 ```bash
 defaults delete com.ray.slot
@@ -466,6 +479,8 @@ gh release create v<version> build/Slot-<version>.zip build/Slot-<version>.dmg -
 ```
 
 Release notes should list the new features, compatibility notes (macOS 13+, local self-signed/not notarized), and a `Full Changelog` link.
+
+After publishing, update the Homebrew tap: set `version` to the new release in `Casks/slot.rb` of [xiray/homebrew-tap](https://github.com/xiray/homebrew-tap), update `sha256` with the output of `shasum -a 256 build/Slot-<version>.zip`, then commit and push.
 
 ## Project structure
 

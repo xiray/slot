@@ -133,6 +133,19 @@ Slot 是一个 macOS 菜单栏小工具：按下全局快捷键呼出悬浮面�
 - macOS 13 及以上
 - 应用使用 macOS 辅助功能权限监听全局快捷键并执行自动粘贴
 
+### 使用 Homebrew 安装
+
+Slot 也可通过 Homebrew 安装（tap：[xiray/homebrew-tap](https://github.com/xiray/homebrew-tap)）：
+
+```bash
+brew install --cask xiray/tap/slot
+```
+
+如果 Homebrew 提示该 tap 未受信任（`Refusing to load cask ... from untrusted tap`），先执行 `brew trust xiray/tap` 再重试。
+
+- 升级：`brew upgrade --cask slot`
+- 卸载：`brew uninstall --cask slot`；加 `--zap` 可同时清除设置、偏好与缓存
+
 ### 下载安装
 
 前往 [GitHub Releases](https://github.com/xiray/slot/releases/latest) 下载最新版本：
@@ -363,7 +376,7 @@ Slot 是菜单栏应用，不会出现在程序坞中。启动后可在屏幕顶
 在旧电脑上导出设置 JSON，在新电脑上导入即可。图标文字和文件夹会一并迁移。
 
 **如何卸载？**
-先退出 Slot（菜单栏图标 → 退出 Slot），然后删除 `/Applications/Slot.app`。如需清除全部数据，可删除 `~/Library/Application Support/Slot/`，并执行：
+先退出 Slot（菜单栏图标 → 退出 Slot）。如果是通过 Homebrew 安装的，执行 `brew uninstall --cask slot`（加 `--zap` 会一并清除设置、偏好与缓存）；否则删除 `/Applications/Slot.app`。如需清除全部数据，可删除 `~/Library/Application Support/Slot/`，并执行：
 
 ```bash
 defaults delete com.ray.slot
@@ -466,6 +479,8 @@ gh release create v<版本> build/Slot-<版本>.zip build/Slot-<版本>.dmg --ti
 ```
 
 发布说明应包含新功能、兼容性说明（macOS 13+、本地自签名/未公证）以及 `Full Changelog` 链接。
+
+发布后同步更新 Homebrew tap：把 [xiray/homebrew-tap](https://github.com/xiray/homebrew-tap) 中 `Casks/slot.rb` 的 `version` 改为新版本号，并用 `shasum -a 256 build/Slot-<版本>.zip` 的输出更新 `sha256`，提交并推送。
 
 ## 项目结构
 
