@@ -8,6 +8,7 @@ struct PanelView: View {
     let onHoverFolderItem: (Int, Int) -> Void
     let onSelectSubfolderItem: (Int, Int, Int) -> Void
     let onHoverSubfolderItem: (Int, Int, Int) -> Void
+    let onEditSlot: ([Int]) -> Void
     let onDismiss: () -> Void
 
     var body: some View {
@@ -68,7 +69,8 @@ struct PanelView: View {
                         cellSize: geometry.cellSize,
                         settings: settings,
                         onHover: { onHover(index) },
-                        onTap: { onSelect(index) }
+                        onTap: { onSelect(index) },
+                        onEdit: { onEditSlot([index]) }
                     )
                     .position(geometry.centers[index])
                 }
@@ -98,7 +100,8 @@ struct PanelView: View {
                     popupSize: popupSize,
                     expandedItemIndex: subfolderItemIndex,
                     onHoverItem: { onHoverFolderItem(folderIndex, $0) },
-                    onSelectItem: { onSelectFolderItem(folderIndex, $0) }
+                    onSelectItem: { onSelectFolderItem(folderIndex, $0) },
+                    onEditItem: { onEditSlot([folderIndex, $0]) }
                 )
                 .position(
                     x: popupOrigin.x + popupSize.width / 2,
@@ -125,7 +128,8 @@ struct PanelView: View {
                     selectedItemIndex: model.selectedSubfolderItemIndex,
                     popupSize: subfolderPopupSize,
                     onHoverItem: { onHoverSubfolderItem(folderIndex, subfolderItemIndex, $0) },
-                    onSelectItem: { onSelectSubfolderItem(folderIndex, subfolderItemIndex, $0) }
+                    onSelectItem: { onSelectSubfolderItem(folderIndex, subfolderItemIndex, $0) },
+                    onEditItem: { onEditSlot([folderIndex, subfolderItemIndex, $0]) }
                 )
                 .position(
                     x: subfolderPopupOrigin.x + subfolderPopupSize.width / 2,
@@ -145,6 +149,7 @@ struct PanelSlotView: View {
     let settings: AppSettings
     let onHover: () -> Void
     let onTap: () -> Void
+    var onEdit: () -> Void = {}
 
     @State private var isHovering = false
 
@@ -221,6 +226,13 @@ struct PanelSlotView: View {
         .onTapGesture {
             onTap()
         }
+        .contextMenu {
+            Button {
+                onEdit()
+            } label: {
+                Label(L("编辑此格子…"), systemImage: "square.and.pencil")
+            }
+        }
         .animation(.spring(response: 0.26, dampingFraction: 0.78), value: selected)
         .animation(.easeOut(duration: 0.12), value: isHovering)
         .accessibilityLabel(accessibilityLabel)
@@ -246,6 +258,7 @@ struct FolderPopupView: View {
     var expandedItemIndex: Int? = nil
     let onHoverItem: (Int) -> Void
     let onSelectItem: (Int) -> Void
+    var onEditItem: (Int) -> Void = { _ in }
 
     var body: some View {
         let textColor = settings.textColor.color
@@ -287,7 +300,8 @@ struct FolderPopupView: View {
                         cellSize: geometry.cellSize,
                         settings: settings,
                         onHover: { onHoverItem(rawIndex) },
-                        onTap: { onSelectItem(rawIndex) }
+                        onTap: { onSelectItem(rawIndex) },
+                        onEdit: { onEditItem(rawIndex) }
                     )
                     .position(geometry.centers[index])
                 }

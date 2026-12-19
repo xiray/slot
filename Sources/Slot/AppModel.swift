@@ -38,6 +38,9 @@ final class AppModel: ObservableObject {
     @Published var launchAtLoginActive: Bool = LaunchAtLogin.isActive
     @Published var launchAtLoginNeedsApproval: Bool = LaunchAtLogin.needsApproval
     @Published var launchAtLoginError: String?
+    /// Set by the panel's Edit action; SettingsView consumes it to jump to the
+    /// matching preset tab and slot (including folder children).
+    @Published var settingsEditRequest: SlotEditRequest?
 
     var lastExternalApp: NSRunningApplication?
 
@@ -248,18 +251,36 @@ final class AppModel: ObservableObject {
         )
     }
 
-    func addAppPreset(bundleID: String, name: String) {
-        if let existing = settings.presets.first(where: { $0.bundleID?.caseInsensitiveCompare(bundleID) == .orderedSame }) {
-            // Already exists: select it from the UI.
-            _ = existing
-            return
-        }
+    @discardableResult
+    func addAppPreset(bundleID: String, name: String) -> UUID {
         recordPresetUndo()
-        var newPreset = AppPreset(bundleID: bundleID, name: name, slots: globalPreset.slots)
+        // Several presets may share one app (e.g. work / support variants).
+        let siblingCount = settings.presets.filter {
+            $0.bundleID?.caseInsensitiveCompare(bundleID) == .orderedSame
+        }.count
+        let resolvedName = siblingCount == 0 ? name : "\(name) \(siblingCount + 1)"
+        var newPreset = AppPreset(bundleID: bundleID, name: resolvedName, slots: globalPreset.slots)
         while newPreset.slots.count < LayoutEngine.maxSlotCount {
             newPreset.slots.append(SlotContent(icon: "square.dashed", text: ""))
         }
         settings.presets.append(newPreset)
+        return newPreset.id
+    }
+
+    /// Presets selectable in the panel for an app: the app's own presets in
+    /// list order, followed by the global preset.
+    func presetsAvailable(for bundleID: String?) -> [AppPreset] {
+        let appPresets: [AppPreset]
+        if let bundleID, !bundleID.isEmpty {
+            appPresets = settings.presets.filter { preset in
+                guard !preset.isGlobal, let candidate = preset.bundleID else { return false }
+                return candidate.caseInsensitiveCompare(bundleID) == .orderedSame
+            }
+        } else {
+            appPresets = []
+        }
+        let globals = settings.presets.filter(\.isGlobal)
+        return appPresets + globals
     }
 
     func deletePreset(id: UUID) {
@@ -273,14 +294,50 @@ final class AppModel: ObservableObject {
 
     /// Remembers a slot (inside its preset) as most recently used.
     func recordRecentUse(presetID: UUID, path: [Int]) {
-        let entry = RecentSlot(presetID: presetID, path: path)
-        var updated = settings.recentSlots.filter { $0 != entry }
-        updated.insert(entry, at: 0)
-        if updated.count > 24 {
-            updated = Array(updated.prefix(24))
+        let existingPinned = settings.recentSlots.first {
+            $0.presetID == presetID && $0.path == path
+        }?.pinned ?? false
+        let entry = RecentSlot(presetID: presetID, path: path, pinned: existingPinned)
+        var updated = settings.recentSlots.filter {
+            !($0.presetID == presetID && $0.path == path)
         }
+        updated.insert(entry, at: 0)
+        updated = Self.trimmedRecents(updated)
         guard updated != settings.recentSlots else { return }
         settings.recentSlots = updated
+    }
+
+    /// Pins (or unpins) a slot so it stays at the top of the recent list.
+    func togglePinnedRecent(presetID: UUID, path: [Int]) {
+        if let index = settings.recentSlots.firstIndex(where: {
+            $0.presetID == presetID && $0.path == path
+        }) {
+            settings.recentSlots[index].pinned.toggle()
+        } else {
+            settings.recentSlots.insert(
+                RecentSlot(presetID: presetID, path: path, pinned: true),
+                at: 0
+            )
+        }
+        settings.recentSlots = Self.trimmedRecents(settings.recentSlots)
+    }
+
+    func removeRecent(presetID: UUID, path: [Int]) {
+        settings.recentSlots.removeAll { $0.presetID == presetID && $0.path == path }
+    }
+
+    /// Keeps up to 48 entries; when trimming, unpinned older entries go first.
+    private static func trimmedRecents(_ recents: [RecentSlot]) -> [RecentSlot] {
+        guard recents.count > 48 else { return recents }
+        var result = recents
+        var index = result.count - 1
+        while result.count > 48, index >= 0 {
+            if !result[index].pinned {
+                result.remove(at: index)
+            }
+            index -= 1
+        }
+        return result
     }
 
     /// Saves captured text into the first free root slot of the matched app

@@ -878,10 +878,105 @@ final class SlotModelTests: XCTestCase {
         XCTAssertTrue(SlotSearch.filter(entries, query: "no-such-term").isEmpty)
 
         let recent = SlotSearch.resolveRecent(
-            [[1, 0], [9, 9], [0], [1, 0]],
+            [
+                RecentSlot(presetID: presetID, path: [1, 0]),
+                RecentSlot(presetID: presetID, path: [9, 9]),
+                RecentSlot(presetID: presetID, path: [0]),
+                RecentSlot(presetID: presetID, path: [1, 0])
+            ],
             entries: entries,
             limit: 6
         )
         XCTAssertEqual(recent.map(\.path), [[1, 0], [0]])
+    }
+
+    func testRecentPinAndRemoveKeepPinnedFirst() throws {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("slot-pin-test-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let model = AppModel(storeURL: url)
+        let presetID = model.globalPresetID
+
+        model.recordRecentUse(presetID: presetID, path: [0])
+        model.recordRecentUse(presetID: presetID, path: [1])
+        model.recordRecentUse(presetID: presetID, path: [2])
+        XCTAssertEqual(model.settings.recentSlots.map(\.path), [[2], [1], [0]])
+
+        model.togglePinnedRecent(presetID: presetID, path: [0])
+        XCTAssertTrue(model.settings.recentSlots.first { $0.path == [0] }?.pinned ?? false)
+
+        let entries = [0, 1, 2].map { index in
+            SlotSearchEntry(
+                path: [index],
+                icon: "star",
+                title: "t\(index)",
+                detail: "",
+                searchText: "t\(index)",
+                pinyinFull: "t\(index)",
+                pinyinInitials: "t"
+            )
+        }
+        let resolved = SlotSearch.resolveRecent(model.settings.recentSlots, entries: entries)
+        XCTAssertEqual(resolved.map(\.path), [[0], [2], [1]])
+        XCTAssertEqual(resolved.first?.pinned, true)
+
+        // Using a pinned slot keeps it pinned and moves it to the front.
+        model.recordRecentUse(presetID: presetID, path: [0])
+        XCTAssertEqual(model.settings.recentSlots.first?.path, [0])
+        XCTAssertEqual(model.settings.recentSlots.first?.pinned, true)
+
+        // A brand-new pin is stored and can be removed again.
+        model.togglePinnedRecent(presetID: presetID, path: [5])
+        XCTAssertTrue(model.settings.recentSlots.contains { $0.path == [5] && $0.pinned })
+        model.removeRecent(presetID: presetID, path: [5])
+        XCTAssertFalse(model.settings.recentSlots.contains { $0.path == [5] })
+
+        model.togglePinnedRecent(presetID: presetID, path: [0])
+        XCTAssertFalse(model.settings.recentSlots.first { $0.path == [0] }?.pinned ?? true)
+    }
+
+    func testMultiplePresetsPerAppAndCycleOrder() throws {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("slot-multi-preset-test-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let model = AppModel(storeURL: url)
+
+        let firstID = model.addAppPreset(bundleID: "com.example.chat", name: "Chat")
+        let secondID = model.addAppPreset(bundleID: "com.example.chat", name: "Chat")
+        XCTAssertNotEqual(firstID, secondID)
+
+        let chatPresets = model.settings.presets.filter { $0.bundleID == "com.example.chat" }
+        XCTAssertEqual(chatPresets.count, 2)
+        XCTAssertEqual(Set(chatPresets.map(\.name)).count, 2)
+        XCTAssertEqual(chatPresets.last?.name, "Chat 2")
+        XCTAssertEqual(model.presetForApp("com.example.chat").id, firstID)
+
+        let available = model.presetsAvailable(for: "com.example.chat")
+        XCTAssertEqual(available.map(\.id), [firstID, secondID, model.globalPresetID])
+        XCTAssertEqual(model.presetsAvailable(for: "com.other.app").map(\.isGlobal), [true])
+        XCTAssertEqual(model.presetsAvailable(for: nil).map(\.isGlobal), [true])
+    }
+
+    func testSearchMatchesPinyinFullAndInitials() {
+        let preset = AppPreset(name: "Test", slots: [
+            SlotContent(icon: "person.fill", text: "姓名：张三", label: "身份"),
+            SlotContent(icon: "mappin", text: "北京市朝阳区", label: "地址"),
+            SlotContent(icon: "star.fill", text: "谢谢", label: "感谢")
+        ])
+        let entries = SlotSearch.entries(in: preset)
+        XCTAssertEqual(SlotSearch.filter(entries, query: "sf").map(\.title), ["身份"])
+        XCTAssertEqual(SlotSearch.filter(entries, query: "shenfen").map(\.title), ["身份"])
+        XCTAssertEqual(SlotSearch.filter(entries, query: "dz").map(\.title), ["地址"])
+        XCTAssertEqual(SlotSearch.filter(entries, query: "ganxie").map(\.title), ["感谢"])
+        XCTAssertEqual(SlotSearch.filter(entries, query: "zhang").map(\.title), ["身份"])
+    }
+
+    func testLegacyRecentSlotWithoutPinnedFieldDecodesAsUnpinned() throws {
+        let id = UUID()
+        let json = "{\"presetID\":\"\(id.uuidString)\",\"path\":[0,2]}"
+        let recent = try JSONDecoder().decode(RecentSlot.self, from: Data(json.utf8))
+        XCTAssertEqual(recent.presetID, id)
+        XCTAssertEqual(recent.path, [0, 2])
+        XCTAssertFalse(recent.pinned)
     }
 }
