@@ -8,11 +8,11 @@
 
 Slot is a small macOS menu bar utility: press a global shortcut to open a floating panel, pick a slot with the mouse or keyboard, and the saved text is inserted into the app you were using. It supports per-app presets, a searchable icon library, custom captions on icons, and folders (nested up to two levels) that expand on hover or when reached with the arrow keys.
 
-> Current version: **v1.4.6**. See [GitHub Releases](https://github.com/xiray/slot/releases) for downloads and full release notes.
+> Current version: **v1.5.0**. See [GitHub Releases](https://github.com/xiray/slot/releases) for downloads and full release notes.
 
 ## Contents
 
-- [What's new in v1.4.6](#whats-new-in-v146)
+- [What's new in v1.5.0](#whats-new-in-v150)
 - [What's new in v1.4.5](#whats-new-in-v145)
 - [What's new in v1.4.4](#whats-new-in-v144)
 - [What's new in v1.4.3](#whats-new-in-v143)
@@ -29,7 +29,7 @@ Slot is a small macOS menu bar utility: press a global shortcut to open a floati
 - [Releasing](#releasing)
 - [Project structure](#project-structure)
 
-## What's new in v1.4.6
+## What's new in v1.5.0
 
 - **Cursor position and after-insert action**: put `{|}` in slot text to choose where the caret lands after insertion; every regular slot can optionally press `Tab`, `Return`, or `↓` automatically, making sequential form filling much faster
 - **More dynamic placeholders**: `{clipboard}` (read-only clipboard text), date/time offsets such as `{date+7d:yyyy-MM-dd}` and `{time+30m:HH:mm}`, `{uuid}`, and `{random:A|B|C}`
