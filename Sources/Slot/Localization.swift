@@ -116,6 +116,13 @@ enum L10n {
         "清除快捷键": "Clear Shortcut",
         "可选；不设置则只使用手动添加入口": "Optional; leave unset to use only the manual entry",
         "未设置": "Not set",
+        "预设名称": "Preset Name",
+        "点击修改预设名称": "Click to rename this preset",
+        "编辑此格子…": "Edit This Slot…",
+        "置顶": "Pin",
+        "取消置顶": "Unpin",
+        "从最近使用中移除": "Remove from Recents",
+        "选择应用后会自动复制全局预设，可再单独修改；同一应用可添加多套预设。": "Choosing an app copies the global preset, which you can customize afterwards. An app can have several presets.",
 
         // Onboarding
         "语言": "Language",

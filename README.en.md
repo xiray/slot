@@ -8,7 +8,7 @@
 
 Slot is a small macOS menu bar utility: press a global shortcut to open a floating panel, pick a slot with the mouse or keyboard, and the saved text is inserted into the app you were using. It supports per-app presets, a searchable icon library, custom captions on icons, and folders (nested up to two levels) that expand on hover or when reached with the arrow keys.
 
-> Current version: **v1.5.0**. See [GitHub Releases](https://github.com/xiray/slot/releases) for downloads and full release notes.
+> Current version: **v1.6.0**. See [GitHub Releases](https://github.com/xiray/slot/releases) for downloads and full release notes.
 
 ![Slot demo: app-specific presets, a folder template, and dynamic placeholders resolved at insert time](usage.gif)
 
@@ -16,6 +16,7 @@ Slot is a small macOS menu bar utility: press a global shortcut to open a floati
 
 ## Contents
 
+- [What's new in v1.6.0](#whats-new-in-v160)
 - [What's new in v1.5.0](#whats-new-in-v150)
 - [What's new in v1.4.5](#whats-new-in-v145)
 - [What's new in v1.4.4](#whats-new-in-v144)
@@ -32,6 +33,12 @@ Slot is a small macOS menu bar utility: press a global shortcut to open a floati
 - [Build from source](#build-from-source)
 - [Releasing](#releasing)
 - [Project structure](#project-structure)
+
+## What's new in v1.6.0
+
+- **Multiple presets per app**: add several dedicated presets for the same app and rename them; press `Tab` / `⇧Tab` in the panel to cycle through that app's presets and the global preset
+- **Pinyin search and recent-slot management**: search supports Chinese pinyin full spelling and initials (`sf` finds 「身份」, `dz` finds 「地址」); recently used slots can be pinned and removed
+- **Edit slots from the panel**: highlight a slot and press `⌘E`, or right-click it and choose **Edit This Slot…**, to open Settings directly on that preset, slot, and folder level
 
 ## What's new in v1.5.0
 
@@ -121,12 +128,13 @@ Slot is a small macOS menu bar utility: press a global shortcut to open a floati
   - `Esc` steps back: deepest child → subfolder → folder → hide panel
   - Number keys insert top-level slots directly (when there are 10 slots or fewer; 3×3 follows the numeric keypad layout). If the root highlight is on a folder, its number key expands the folder and enters its first child
   - Clicking outside the panel also dismisses it
-- **App presets**: Slot automatically matches a preset to the app you are using, falling back to the global preset. New app presets are copied from the current global preset, including captions and folders
+- **App presets**: Slot automatically matches a preset to the app you are using, falling back to the global preset. New app presets are copied from the current global preset, including captions and folders; an app can have several presets, and `Tab` / `⇧Tab` cycles through the app's presets and the global preset in the panel. App preset names can be edited at the top of the preset editor
 - **Multi-line text**: slot text can contain line breaks; press `Return` while editing, or click **Insert Line Break** to add one at the cursor. Dynamic placeholders are resolved when the slot is inserted
 - **Dynamic content**: slot text can embed `{date:…}`, `{time:…}`, `{datetime:…}`, and `{calc}` placeholders that are recalculated at insertion time. Date/time formats are set per placeholder; a slot containing `{calc}` opens an expression field after you press Return, and `{calc:expression}` is also supported as a fixed expression
 - **Cursor position and after-insert action**: put `{|}` in the text to choose where the caret lands after insertion; each slot can optionally press `Tab`, `Return`, or `↓` automatically, which makes filling forms in sequence much faster
 - **More placeholders**: `{clipboard}`, date/time offsets such as `{date+7d:yyyy-MM-dd}` and `{time+30m:HH:mm}`, `{uuid}`, and `{random:A|B|C}`
-- **Panel search and recents**: while the panel is open, press `/` or simply start typing a letter to search the current preset (including children of folders and subfolders). With an empty query the search box shows recently used slots; `↑` / `↓` selects, `Return` inserts, and `Esc` goes back
+- **Panel search and recents**: while the panel is open, press `/` or simply start typing a letter to search the current preset (including children of folders and subfolders), with Chinese pinyin full-spelling and initials support (for example `sf` finds 「身份」). With an empty query the search box shows recently used slots, which can be pinned or removed; `↑` / `↓` selects, `Return` inserts, and `Esc` goes back
+- **Edit a slot from the panel**: highlight a slot and press `⌘E`, or right-click it and choose **Edit This Slot…**, to open Settings directly on that preset, slot, and folder level
 - **One-key save of selected text**: record a second global shortcut in **Shortcut** to save the text selected in the current app (or clipboard text as a fallback) into the first free slot of the matched preset without modifying the clipboard. The menu bar also offers **Save Clipboard Text as Slot**
 - **Clipboard protection**: after an automatic paste, the previous clipboard is restored by default so the inserted text is not left behind; can be turned off in **Permissions & Help → Clipboard**
 - **Reliable auto-paste**: after the panel closes, Slot waits until the target app is actually frontmost before sending the paste instead of using a fixed delay. If the target does not respond or the clipboard is changed by something else while waiting, Slot reports it and inserts nothing
@@ -292,6 +300,8 @@ Drag **Appearance & Layout → Folder card size** to set the folder card between
 | `Esc` | Return from child to folder; collapse an expanded folder; otherwise hide the panel |
 | Number keys `0`–`9` | Insert a top-level regular slot when there are 10 slots or fewer; a top-level folder expands and enters |
 | Letter keys / `/` | Open panel search (a letter prefills the search field); in search, `↑`/`↓` select, `Return` inserts, `Esc` goes back to the panel |
+| `Tab` / `⇧Tab` | Switch to the next / previous preset for the current app (including the global preset) |
+| `⌘E` | Open Settings on the currently highlighted slot |
 
 Number keys are not available on folder children; use the arrow keys. For a 3×3 rectangle, number keys follow the numeric keypad: `7 8 9 / 4 5 6 / 1 2 3`.
 
@@ -352,10 +362,22 @@ Notes:
 ### Panel search and recents
 
 - With the panel open, press `/` to open the search box, or just start typing any letter to open it prefilled with that letter. Search covers every insertable slot of the current preset, including children of folders and second-level folders.
-- Matching ignores case, width, and diacritics and looks at icon captions, raw inserted text, and folder names; matches at the start of the title or caption come first, up to 8 results.
+- Matching ignores case, width, and diacritics and looks at icon captions, raw inserted text, and folder names. Chinese pinyin full spelling and initials also work: both `shenfen` and `sf` find 「身份」, and `dz` finds 「地址」. Matches at the start of the title or caption come first, up to 8 results.
 - `↑` / `↓` select a result, `Return` inserts it, and `Esc` closes search and goes back to the panel. Hovering moves the selection and clicking inserts directly. Chinese IME composition is supported: while text is marked, arrows and Return go to the input method first.
-- With an empty query the box shows **Recently Used**: slots used in the current preset, newest first (up to 6 shown, up to 24 stored); stale paths are skipped automatically. Recents are tracked per preset and saved with the settings.
+- With an empty query the box shows **Recently Used**: slots used in the current preset, newest first (up to 6 shown, up to 48 stored); stale paths are skipped automatically. Recents are tracked per preset and saved with the settings.
+- Each **Recently Used** row has pin and × buttons on the right: click the pin to keep a slot at the top (click again to unpin), or × to remove it from recents. Pinned slots always come first and stay pinned when reused.
 - Picking a dynamic or `{calc}` slot from search follows exactly the same insertion flow as choosing it in the panel.
+
+### Multiple presets and switching in the panel
+
+- An app can have several dedicated presets: open **Presets & Slots**, click **Add App Preset…**, and choose the same app again. The new preset copies the current global preset and is named “App Name 2”, “App Name 3”, and so on; click the name at the top of the preset editor to rename it.
+- With the panel open, press `Tab` to switch to the next preset for the current app and `⇧Tab` to go back. The cycle is the app's dedicated presets in list order followed by the global preset; when the app has no dedicated preset only the global preset exists and `Tab` does nothing.
+- Switching restores the default highlight and briefly shows the active preset's name; search, recents, and edit actions all target the preset currently shown.
+
+### Editing a slot from the panel
+
+- Highlight a slot in the panel and press `⌘E`, or right-click any slot and choose **Edit This Slot…**. The panel closes and Settings opens on **Presets & Slots** with the matching preset, root slot, and folder level selected (including second-level folder children).
+- If the settings window is already open it jumps straight to that slot without discarding what you were editing; if the target slot no longer exists, Settings only opens the Presets & Slots page and changes nothing.
 
 ### One-key save of selected text / clipboard
 
@@ -510,7 +532,7 @@ Run the automated tests:
 swift test
 ```
 
-They cover old-settings compatibility, caption/folder encoding and decoding, two-level folder preservation and cleanup beyond two levels, folder capacity/columns and configured-child detection, compact wrapping after placeholders are hidden, empty folders, root/child/grandchild drag reordering and cross-level swaps, second-level card anchoring, compacting, preset undo/redo and undo of adding/deleting presets, date/time formats and offsets, the calculator, the cursor marker, clipboard/random/UUID placeholders, coding compatibility of the after-insert action, recents, quick capture, search entry flattening and matching, folder-size independence, all four anchored expansion directions and screen bounds, root/card positions inside the expanded window, and the validity and uniqueness of the built-in SF Symbol library.
+They cover old-settings compatibility, caption/folder encoding and decoding, two-level folder preservation and cleanup beyond two levels, folder capacity/columns and configured-child detection, compact wrapping after placeholders are hidden, empty folders, root/child/grandchild drag reordering and cross-level swaps, second-level card anchoring, compacting, preset undo/redo and undo of adding/deleting presets, date/time formats and offsets, the calculator, the cursor marker, clipboard/random/UUID placeholders, coding compatibility of the after-insert action, recents, quick capture, pinning/removing recents, pinyin full-spelling/initials search, multiple presets per app and their cycle order, search entry flattening and matching, folder-size independence, all four anchored expansion directions and screen bounds, root/card positions inside the expanded window, and the validity and uniqueness of the built-in SF Symbol library.
 
 ## Releasing
 

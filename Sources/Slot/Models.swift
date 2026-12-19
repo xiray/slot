@@ -355,6 +355,32 @@ struct AppPreset: Codable, Identifiable, Equatable {
 struct RecentSlot: Codable, Equatable {
     var presetID: UUID
     var path: [Int]
+    var pinned: Bool
+
+    init(presetID: UUID, path: [Int], pinned: Bool = false) {
+        self.presetID = presetID
+        self.path = path
+        self.pinned = pinned
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case presetID, path, pinned
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        presetID = try container.decode(UUID.self, forKey: .presetID)
+        path = try container.decode([Int].self, forKey: .path)
+        pinned = try container.decodeIfPresent(Bool.self, forKey: .pinned) ?? false
+    }
+}
+
+/// One-shot request to open the preset editor on a specific slot (used by the
+/// panel's Edit action).
+struct SlotEditRequest: Identifiable, Equatable {
+    let id = UUID()
+    let presetID: UUID
+    let path: [Int]
 }
 
 struct AppSettings: Codable {

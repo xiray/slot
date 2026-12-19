@@ -10,6 +10,9 @@ struct SlotSearchEntry: Identifiable, Equatable {
     let title: String
     let detail: String
     let searchText: String
+    let pinyinFull: String
+    let pinyinInitials: String
+    var pinned: Bool = false
 
     var id: String {
         path.map(String.init).joined(separator: ".")
@@ -60,30 +63,63 @@ enum SlotSearch {
         } else {
             detail = location
         }
+        let combined = "\(title) \(text) \(location)"
         return SlotSearchEntry(
             path: path,
             icon: slot.icon,
             title: title,
             detail: detail,
-            searchText: "\(title) \(text) \(location)"
+            searchText: combined,
+            pinyinFull: pinyinFull(combined),
+            pinyinInitials: pinyinInitials(combined)
         )
+    }
+
+    private static func latinized(_ text: String) -> String {
+        let transformed = text
+            .applyingTransform(.mandarinToLatin, reverse: false)?
+            .applyingTransform(.stripDiacritics, reverse: false) ?? text
+        return transformed.lowercased()
+    }
+
+    /// Full pinyin (and original Latin text) with separators removed, e.g.
+    /// “身份” → “shenfen”, so both `shenfen` and `sf` can find it.
+    static func pinyinFull(_ text: String) -> String {
+        latinized(text).unicodeScalars
+            .filter { CharacterSet.alphanumerics.contains($0) }
+            .map(String.init)
+            .joined()
+    }
+
+    static func pinyinInitials(_ text: String) -> String {
+        let tokens = latinized(text).split { !$0.isLetter && !$0.isNumber }
+        return tokens.compactMap { $0.first }.map(String.init).joined()
     }
 
     /// Resolves recent paths against the current entries, keeping newest
     /// first and silently skipping paths that no longer exist.
     static func resolveRecent(
-        _ paths: [[Int]],
+        _ recents: [RecentSlot],
         entries: [SlotSearchEntry],
         limit: Int = 6
     ) -> [SlotSearchEntry] {
         let byPath = Dictionary(entries.map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
-        var result: [SlotSearchEntry] = []
-        for path in paths {
-            guard let entry = byPath[path], !result.contains(entry) else { continue }
-            result.append(entry)
-            if result.count >= limit { break }
+        var pinned: [SlotSearchEntry] = []
+        var others: [SlotSearchEntry] = []
+        for item in recents {
+            guard let base = byPath[item.path] else { continue }
+            var entry = base
+            entry.pinned = item.pinned
+            if item.pinned {
+                if !pinned.contains(where: { $0.path == entry.path }) {
+                    pinned.append(entry)
+                }
+            } else if !pinned.contains(where: { $0.path == entry.path }),
+                      !others.contains(where: { $0.path == entry.path }) {
+                others.append(entry)
+            }
         }
-        return result
+        return Array((pinned + others).prefix(limit))
     }
 
     /// Case/width/diacritic-insensitive match on label, text and folder names.
@@ -92,15 +128,25 @@ enum SlotSearch {
         guard !needle.isEmpty else { return Array(entries.prefix(limit)) }
         let options: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive, .widthInsensitive]
         let folded = needle.folding(options: options, locale: .current)
-        let matches = entries.filter {
-            $0.searchText.folding(options: options, locale: .current).contains(folded)
+        let matches = entries.filter { entry in
+            if entry.searchText.folding(options: options, locale: .current).contains(folded) {
+                return true
+            }
+            if entry.pinyinFull.contains(folded) {
+                return true
+            }
+            if folded.count >= 2, entry.pinyinInitials.contains(folded) {
+                return true
+            }
+            return false
         }
-        let prefixMatches = matches.filter {
-            $0.title.folding(options: options, locale: .current).hasPrefix(folded)
+        func isPrefix(_ entry: SlotSearchEntry) -> Bool {
+            entry.title.folding(options: options, locale: .current).hasPrefix(folded)
+                || entry.pinyinFull.hasPrefix(folded)
+                || (folded.count >= 2 && entry.pinyinInitials.hasPrefix(folded))
         }
-        let otherMatches = matches.filter {
-            !$0.title.folding(options: options, locale: .current).hasPrefix(folded)
-        }
+        let prefixMatches = matches.filter(isPrefix)
+        let otherMatches = matches.filter { !isPrefix($0) }
         return Array((prefixMatches + otherMatches).prefix(limit))
     }
 }
@@ -109,7 +155,7 @@ enum SlotSearch {
 
 final class PanelSearchModel: ObservableObject {
     let allEntries: [SlotSearchEntry]
-    let recentEntries: [SlotSearchEntry]
+    @Published var recentEntries: [SlotSearchEntry]
 
     @Published var query: String {
         didSet {
@@ -120,15 +166,32 @@ final class PanelSearchModel: ObservableObject {
     }
     @Published var selectedIndex = 0
     var onPick: (([Int]) -> Void)?
+    var onTogglePin: (([Int]) -> Void)?
+    var onRemoveRecent: (([Int]) -> Void)?
+    var refreshRecent: (() -> [SlotSearchEntry])?
 
-    init(entries: [SlotSearchEntry], recentEntries: [SlotSearchEntry], prefill: String) {
+    init(
+        entries: [SlotSearchEntry],
+        recentEntries: [SlotSearchEntry],
+        prefill: String,
+        refreshRecent: (() -> [SlotSearchEntry])? = nil,
+        onTogglePin: (([Int]) -> Void)? = nil,
+        onRemoveRecent: (([Int]) -> Void)? = nil
+    ) {
         self.allEntries = entries
         self.recentEntries = recentEntries
         self.query = prefill
+        self.refreshRecent = refreshRecent
+        self.onTogglePin = onTogglePin
+        self.onRemoveRecent = onRemoveRecent
+    }
+
+    var isShowingRecents: Bool {
+        query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     var results: [SlotSearchEntry] {
-        if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+        if isShowingRecents {
             return recentEntries
         }
         return SlotSearch.filter(allEntries, query: query)
@@ -155,6 +218,24 @@ final class PanelSearchModel: ObservableObject {
     func pick(_ entry: SlotSearchEntry) {
         onPick?(entry.path)
     }
+
+    func togglePin(for entry: SlotSearchEntry) {
+        onTogglePin?(entry.path)
+        refreshRecentList()
+    }
+
+    func removeRecent(_ entry: SlotSearchEntry) {
+        onRemoveRecent?(entry.path)
+        refreshRecentList()
+    }
+
+    private func refreshRecentList() {
+        if let refreshed = refreshRecent?() {
+            recentEntries = refreshed
+        }
+        let count = results.count
+        selectedIndex = count == 0 ? 0 : min(max(selectedIndex, 0), count - 1)
+    }
 }
 
 /// Floating search / recent-slots prompt opened from the panel. Picking a
@@ -172,8 +253,11 @@ final class PanelSearchController {
     func show(
         center: NSPoint,
         entries: [SlotSearchEntry],
-        recentPaths: [[Int]],
+        recentEntries: [SlotSearchEntry],
         prefill: String,
+        refreshRecent: @escaping () -> [SlotSearchEntry],
+        onTogglePin: @escaping ([Int]) -> Void,
+        onRemoveRecent: @escaping ([Int]) -> Void,
         onPick: @escaping ([Int]) -> Void,
         onCancel: @escaping () -> Void
     ) {
@@ -181,8 +265,14 @@ final class PanelSearchController {
         self.onPick = onPick
         self.onCancel = onCancel
 
-        let recent = SlotSearch.resolveRecent(recentPaths, entries: entries)
-        let model = PanelSearchModel(entries: entries, recentEntries: recent, prefill: prefill)
+        let model = PanelSearchModel(
+            entries: entries,
+            recentEntries: recentEntries,
+            prefill: prefill,
+            refreshRecent: refreshRecent,
+            onTogglePin: onTogglePin,
+            onRemoveRecent: onRemoveRecent
+        )
         model.onPick = { [weak self] path in
             self?.finish(path)
         }
@@ -366,7 +456,12 @@ private struct PanelSearchView: View {
                                 .padding(.bottom, 2)
                         }
                         ForEach(Array(model.results.enumerated()), id: \.element.id) { index, entry in
-                            searchRow(entry, index: index, selected: index == model.selectedIndex)
+                            searchRow(
+                                entry,
+                                index: index,
+                                selected: index == model.selectedIndex,
+                                showRecentActions: model.isShowingRecents
+                            )
                         }
                     }
                     .padding(.horizontal, 6)
@@ -397,19 +492,52 @@ private struct PanelSearchView: View {
         )
     }
 
-    private func searchRow(_ entry: SlotSearchEntry, index: Int, selected: Bool) -> some View {
-        HStack(spacing: 10) {
-            SlotIconView(icon: entry.icon, size: 13, color: selected ? Color.accentColor : Color.primary)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(entry.title)
-                    .font(.system(size: 12, weight: selected ? .semibold : .regular))
-                    .lineLimit(1)
-                Text(entry.detail)
-                    .font(.system(size: 10))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+    private func searchRow(
+        _ entry: SlotSearchEntry,
+        index: Int,
+        selected: Bool,
+        showRecentActions: Bool
+    ) -> some View {
+        HStack(spacing: 6) {
+            HStack(spacing: 10) {
+                SlotIconView(icon: entry.icon, size: 13, color: selected ? Color.accentColor : Color.primary)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(entry.title)
+                        .font(.system(size: 12, weight: selected ? .semibold : .regular))
+                        .lineLimit(1)
+                    Text(entry.detail)
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 0)
             }
-            Spacer(minLength: 0)
+            .contentShape(Rectangle())
+            .onTapGesture {
+                model.pick(entry)
+            }
+            if showRecentActions {
+                Button {
+                    model.togglePin(for: entry)
+                } label: {
+                    Image(systemName: entry.pinned ? "pin.fill" : "pin")
+                        .font(.system(size: 10))
+                        .foregroundStyle(entry.pinned ? Color.accentColor : Color.secondary)
+                        .frame(width: 20, height: 20)
+                }
+                .buttonStyle(.plain)
+                .help(entry.pinned ? L("取消置顶") : L("置顶"))
+                Button {
+                    model.removeRecent(entry)
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 20, height: 20)
+                }
+                .buttonStyle(.plain)
+                .help(L("从最近使用中移除"))
+            }
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
@@ -417,14 +545,10 @@ private struct PanelSearchView: View {
             RoundedRectangle(cornerRadius: 8, style: .continuous)
                 .fill(selected ? Color.accentColor.opacity(0.14) : Color.clear)
         )
-        .contentShape(Rectangle())
         .onHover { hovering in
             if hovering, index < model.results.count {
                 model.selectedIndex = index
             }
-        }
-        .onTapGesture {
-            model.pick(entry)
         }
     }
 }

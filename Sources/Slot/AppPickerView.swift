@@ -77,7 +77,7 @@ struct AppPickerView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(L("添加应用预设"))
                         .font(.system(size: 16, weight: .bold))
-                    Text(L("选择应用后会自动复制全局预设，可再单独修改。"))
+                    Text(L("选择应用后会自动复制全局预设，可再单独修改；同一应用可添加多套预设。"))
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                 }

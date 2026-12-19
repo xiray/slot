@@ -12,6 +12,9 @@ final class PanelController: NSObject {
     private let window: PanelWindow
     private let calculatorPrompt = CalculatorPromptController()
     private let searchPrompt = PanelSearchController()
+    /// Called after the panel asks to edit a slot; wired by AppDelegate to
+    /// open the settings window on that slot.
+    var onRequestEdit: ((SlotEditRequest) -> Void)?
 
     private(set) var isShown = false
     private var animationGeneration = 0
@@ -20,6 +23,9 @@ final class PanelController: NSObject {
     /// around this frame in whichever direction the expanded folder needs, while
     /// the root grid stays at the same screen position.
     private var baseOrigin: NSPoint = .zero
+    /// Bundle ID captured when the panel opened; used to cycle presets for the
+    /// app that was frontmost before Slot appeared.
+    private var panelBundleID: String?
     /// Visible screen area captured when the panel opened, used to keep the
     /// folder card beside its folder and fully on-screen.
     private var panelVisibleFrame: NSRect = .zero
@@ -78,6 +84,9 @@ final class PanelController: NSObject {
                     targetItemIndex: targetIndex
                 )
             },
+            onEditSlot: { [weak self] path in
+                self?.editSlot(path: path)
+            },
             onDismiss: { [weak self] in self?.hide() }
         )
         window.contentView = NSHostingView(rootView: rootView)
@@ -93,7 +102,7 @@ final class PanelController: NSObject {
         }
     }
 
-    func show() {
+    func show(preferredPresetID: UUID? = nil) {
         calculatorPrompt.close()
         searchPrompt.close()
         guard !isShown else { return }
@@ -101,7 +110,14 @@ final class PanelController: NSObject {
 
         let target = currentTargetApp()
         previousApp = target
-        let preset = model.presetForApp(target?.bundleIdentifier)
+        panelBundleID = target?.bundleIdentifier
+        let preset: AppPreset
+        if let preferredPresetID,
+           let wanted = model.settings.presets.first(where: { $0.id == preferredPresetID }) {
+            preset = wanted
+        } else {
+            preset = model.presetForApp(target?.bundleIdentifier)
+        }
         model.activePreset = preset
 
         let geometry = LayoutEngine.geometry(for: model.settings)
@@ -514,6 +530,7 @@ final class PanelController: NSObject {
     private func presentCalculatorPrompt(for template: String, postAction: PostInsertAction) {
         let center = NSPoint(x: window.frame.midX, y: window.frame.midY)
         let target = previousApp
+        let presetID = (model.activePreset ?? model.globalPreset).id
         hide { [weak self] in
             guard let self else { return }
             self.model.refreshPermissions()
@@ -538,7 +555,7 @@ final class PanelController: NSObject {
                     )
                 },
                 onCancel: { [weak self] in
-                    self?.show()
+                    self?.show(preferredPresetID: presetID)
                 }
             )
         }
@@ -548,22 +565,35 @@ final class PanelController: NSObject {
         guard isShown else { return }
         let preset = model.activePreset ?? model.globalPreset
         let entries = SlotSearch.entries(in: preset)
-        let recentPaths = model.settings.recentSlots
+        let recentSlots = model.settings.recentSlots
             .filter { $0.presetID == preset.id }
-            .map(\.path)
+        let recentEntries = SlotSearch.resolveRecent(recentSlots, entries: entries)
         let center = NSPoint(x: window.frame.midX, y: window.frame.midY)
+        let presetID = preset.id
         hide { [weak self] in
             guard let self else { return }
+            let refreshRecent: () -> [SlotSearchEntry] = { [weak self] in
+                guard let self else { return [] }
+                let slots = self.model.settings.recentSlots.filter { $0.presetID == presetID }
+                return SlotSearch.resolveRecent(slots, entries: entries)
+            }
             self.searchPrompt.show(
                 center: center,
                 entries: entries,
-                recentPaths: recentPaths,
+                recentEntries: recentEntries,
                 prefill: prefill,
+                refreshRecent: refreshRecent,
+                onTogglePin: { [weak self] path in
+                    self?.model.togglePinnedRecent(presetID: presetID, path: path)
+                },
+                onRemoveRecent: { [weak self] path in
+                    self?.model.removeRecent(presetID: presetID, path: path)
+                },
                 onPick: { [weak self] path in
                     self?.pickSearchResult(path: path)
                 },
                 onCancel: { [weak self] in
-                    self?.show()
+                    self?.show(preferredPresetID: presetID)
                 }
             )
         }
@@ -574,6 +604,67 @@ final class PanelController: NSObject {
         guard let slot = preset.content(at: path), !slot.isFolder, slot.isConfigured else { return }
         recordUse(path: path)
         insertText(slot.text, postAction: slot.postInsert)
+    }
+
+    // MARK: - Preset switching & edit request
+
+    private func cyclePreset(backwards: Bool) {
+        let candidates = model.presetsAvailable(for: panelBundleID)
+        guard candidates.count > 1 else { return }
+        let currentID = (model.activePreset ?? model.globalPreset).id
+        let currentIndex = candidates.firstIndex(where: { $0.id == currentID }) ?? 0
+        let delta = backwards ? -1 : 1
+        let nextIndex = (currentIndex + delta + candidates.count) % candidates.count
+        applyPreset(candidates[nextIndex])
+    }
+
+    private func applyPreset(_ preset: AppPreset) {
+        model.activePreset = preset
+        let geometry = LayoutEngine.geometry(for: model.settings)
+        model.selectedIndex = geometry.defaultSelectedIndex()
+        model.expandedFolderIndex = nil
+        model.selectedFolderItemIndex = nil
+        model.expandedSubfolderItemIndex = nil
+        model.selectedSubfolderItemIndex = nil
+        hoverSuppressionLocation = nil
+        updateWindowFrame()
+        Toast.shared.show(preset.localizedName, duration: 1.0)
+    }
+
+    /// ⌘E: open the settings editor on whatever is highlighted in the panel
+    /// (a root slot, a folder child, or a second-level folder child).
+    private func editSelectedSlot() {
+        guard isShown else { return }
+        let preset = model.activePreset ?? model.globalPreset
+        let rootIndex = model.expandedFolderIndex ?? model.selectedIndex
+        guard preset.slots.indices.contains(rootIndex) else { return }
+        var path = [rootIndex]
+        if model.expandedFolderIndex == rootIndex,
+           let itemIndex = model.selectedFolderItemIndex {
+            if let subIndex = model.selectedSubfolderItemIndex,
+               let subfolder = preset.slots[safe: rootIndex]?.folderItems?[safe: itemIndex],
+               subfolder.isFolder,
+               subfolder.folderItems?[safe: subIndex] != nil {
+                path = [rootIndex, itemIndex, subIndex]
+            } else {
+                path = [rootIndex, itemIndex]
+            }
+        }
+        requestEdit(path: path)
+    }
+
+    /// Called by the slot context menu.
+    func editSlot(path: [Int]) {
+        guard isShown else { return }
+        requestEdit(path: path)
+    }
+
+    private func requestEdit(path: [Int]) {
+        let presetID = (model.activePreset ?? model.globalPreset).id
+        let request = SlotEditRequest(presetID: presetID, path: path)
+        hide { [weak self] in
+            self?.onRequestEdit?(request)
+        }
     }
 
     private func moveRootSelection(angleDegrees: Double) {
@@ -712,6 +803,15 @@ final class PanelController: NSObject {
     }
 
     private func performKeyAction(_ event: NSEvent) -> Bool {
+        let commandFlags = event.modifierFlags.intersection([.command, .shift, .option, .control])
+        if event.keyCode == 14, commandFlags == [.command] { // ⌘E edits the selected slot
+            editSelectedSlot()
+            return true
+        }
+        if event.keyCode == 48, commandFlags.isEmpty || commandFlags == [.shift] { // Tab / Shift+Tab
+            cyclePreset(backwards: commandFlags == [.shift])
+            return true
+        }
         let modifiersAllowed = panelModifiersAllowed(event)
 
         switch event.keyCode {

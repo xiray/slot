@@ -51,6 +51,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         captureHotKey.onTrigger = { [weak self] in
             self?.captureSelectedTextAsSlot()
         }
+        panelController.onRequestEdit = { [weak self] request in
+            self?.showSettings(editRequest: request)
+        }
         settingsCancellable = model.$settings.sink { [weak self] _ in
             self?.refreshLocalizedChrome()
         }
@@ -378,7 +381,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
     // MARK: - Windows
 
-    func showSettings() {
+    func showSettings(editRequest: SlotEditRequest? = nil) {
+        if let editRequest {
+            model.settingsEditRequest = editRequest
+        }
         panelController.hide()
 
         if let existing = settingsWindow {

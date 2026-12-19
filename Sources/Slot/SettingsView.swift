@@ -57,7 +57,23 @@ struct SettingsView: View {
             if selectedPresetID == nil {
                 selectedPresetID = model.globalPresetID
             }
+            if model.settingsEditRequest != nil {
+                applyEditRequest(model.settingsEditRequest)
+            }
         }
+        .onChange(of: model.settingsEditRequest) { request in
+            applyEditRequest(request)
+        }
+    }
+
+    /// The panel's Edit action asks Settings to open a specific preset and
+    /// slot. Folder-level selection is applied by PresetEditorView itself.
+    private func applyEditRequest(_ request: SlotEditRequest?) {
+        guard let request else { return }
+        tab = .presets
+        guard model.presetIndex(id: request.presetID) != nil else { return }
+        selectedPresetID = request.presetID
+        selectedSlot = request.path.first ?? 0
     }
 
     private var sidebar: some View {
@@ -713,16 +729,9 @@ struct PresetsSettingsView: View {
     }
 
     private func addPreset(_ entry: AppEntry) {
-        if let existing = model.settings.presets.first(where: { $0.bundleID?.caseInsensitiveCompare(entry.bundleID) == .orderedSame }) {
-            selectedPresetID = existing.id
-            selectedSlot = 0
-            return
-        }
-        model.addAppPreset(bundleID: entry.bundleID, name: entry.name)
-        if let created = model.settings.presets.first(where: { $0.bundleID?.caseInsensitiveCompare(entry.bundleID) == .orderedSame }) {
-            selectedPresetID = created.id
-            selectedSlot = 0
-        }
+        let id = model.addAppPreset(bundleID: entry.bundleID, name: entry.name)
+        selectedPresetID = id
+        selectedSlot = 0
     }
 }
 
@@ -1005,6 +1014,12 @@ struct PresetEditorView: View {
             selectedFolderItem = nil
             selectedSubfolderItem = nil
         }
+        .onAppear {
+            applyEditRequestIfNeeded()
+        }
+        .onChange(of: model.settingsEditRequest) { _ in
+            applyEditRequestIfNeeded()
+        }
         .alert(L("删除应用预设？"), isPresented: $showDeleteConfirm) {
             Button(L("取消"), role: .cancel) {}
             Button(L("删除"), role: .destructive) { onDelete() }
@@ -1088,8 +1103,24 @@ struct PresetEditorView: View {
                         .fill(Color.primary.opacity(0.05))
                 )
             VStack(alignment: .leading, spacing: 2) {
-                Text(preset.localizedName)
+                if preset.isGlobal {
+                    Text(preset.localizedName)
+                        .font(.system(size: 19, weight: .bold))
+                } else {
+                    TextField(L("预设名称"), text: Binding(
+                        get: { preset.name },
+                        set: { newValue in
+                            guard preset.name != newValue else { return }
+                            var updated = preset
+                            updated.name = newValue
+                            preset = updated
+                        }
+                    ))
+                    .textFieldStyle(.plain)
                     .font(.system(size: 19, weight: .bold))
+                    .frame(maxWidth: 260)
+                    .help(L("点击修改预设名称"))
+                }
                 Text(preset.isGlobal ? L("当没有匹配到应用预设时使用") : (preset.bundleID ?? ""))
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
@@ -1633,6 +1664,19 @@ struct PresetEditorView: View {
         selectedSubfolderItem = nil
         model.recordPresetUndo()
         writeSlot(updated)
+    }
+
+    private func applyEditRequestIfNeeded() {
+        guard let request = model.settingsEditRequest, request.presetID == preset.id else { return }
+        selectedSlot = request.path.first ?? 0
+        selectedFolderItem = request.path.count >= 2 ? request.path[1] : nil
+        selectedSubfolderItem = request.path.count >= 3 ? request.path[2] : nil
+        validateSelection()
+        DispatchQueue.main.async {
+            if model.settingsEditRequest?.id == request.id {
+                model.settingsEditRequest = nil
+            }
+        }
     }
 
     /// Clear child selections that no longer exist after switching the root
