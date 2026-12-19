@@ -10,6 +10,10 @@ Slot is a small macOS menu bar utility: press a global shortcut to open a floati
 
 > Current version: **v1.5.0**. See [GitHub Releases](https://github.com/xiray/slot/releases) for downloads and full release notes.
 
+![Slot demo: app-specific presets, a folder template, and dynamic placeholders resolved at insert time](usage.gif)
+
+*Demo: switching apps loads the matching preset; folders expand into templates, and dynamic placeholders resolve at insert time.*
+
 ## Contents
 
 - [What's new in v1.5.0](#whats-new-in-v150)
