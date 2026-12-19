@@ -269,6 +269,63 @@ final class AppModel: ObservableObject {
         settings.presets.remove(at: index)
     }
 
+    // MARK: - Recent slots & quick capture
+
+    /// Remembers a slot (inside its preset) as most recently used.
+    func recordRecentUse(presetID: UUID, path: [Int]) {
+        let entry = RecentSlot(presetID: presetID, path: path)
+        var updated = settings.recentSlots.filter { $0 != entry }
+        updated.insert(entry, at: 0)
+        if updated.count > 24 {
+            updated = Array(updated.prefix(24))
+        }
+        guard updated != settings.recentSlots else { return }
+        settings.recentSlots = updated
+    }
+
+    /// Saves captured text into the first free root slot of the matched app
+    /// preset (or the global preset). Returns where it was stored, or nil when
+    /// the layout has no free slot.
+    @discardableResult
+    func addCapturedSlot(text: String, bundleID: String?) -> (presetName: String, slotIndex: Int)? {
+        let visibleSlotCount = LayoutEngine.geometry(for: settings).slotCount
+        let targetIndex: Int
+        if let bundleID,
+           let match = settings.presets.firstIndex(where: {
+               $0.bundleID?.caseInsensitiveCompare(bundleID) == .orderedSame
+           }) {
+            targetIndex = match
+        } else {
+            targetIndex = settings.presets.firstIndex(where: { $0.isGlobal }) ?? 0
+        }
+        guard settings.presets.indices.contains(targetIndex) else { return nil }
+
+        let slots = settings.presets[targetIndex].slots
+        // Prefer a free slot that the current layout actually shows; fall back
+        // to any free root slot in the preset when the visible slots are full.
+        let visibleFree = slots.indices.first(where: { index in
+            index < visibleSlotCount && !slots[index].isConfigured && !slots[index].isFolder
+        })
+        let anyFree = slots.indices.first(where: { index in
+            !slots[index].isConfigured && !slots[index].isFolder
+        })
+        guard let slotIndex = visibleFree ?? anyFree else { return nil }
+
+        recordPresetUndo()
+        settings.presets[targetIndex].slots[slotIndex] = SlotContent(
+            icon: "text.bubble.fill",
+            text: text,
+            label: Self.captureLabel(from: text)
+        )
+        return (settings.presets[targetIndex].localizedName, slotIndex)
+    }
+
+    private static func captureLabel(from text: String) -> String {
+        let firstLine = text.split(whereSeparator: \.isNewline).first.map(String.init) ?? text
+        let trimmed = firstLine.trimmingCharacters(in: .whitespaces)
+        return String(trimmed.prefix(12))
+    }
+
     /// Switch the interface language. If the global preset is still an untouched
     /// default template, replace it with the matching language's default phrases.
     func applyLanguage(_ language: AppLanguage) {

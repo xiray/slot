@@ -902,6 +902,19 @@ struct PresetEditorView: View {
         )
     }
 
+    private var postInsertBinding: Binding<PostInsertAction> {
+        Binding(
+            get: { readSlot().postInsert },
+            set: { newValue in
+                var slot = readSlot()
+                guard slot.postInsert != newValue else { return }
+                model.recordPresetUndo()
+                slot.postInsert = newValue
+                writeSlot(slot)
+            }
+        )
+    }
+
     private var rootFolderSelectionBinding: Binding<Int?> {
         Binding(
             get: { selectedFolderItem },
@@ -1047,6 +1060,9 @@ struct PresetEditorView: View {
             }
         }
         Divider()
+        Button(L("光标位置（{|}）")) {
+            textEditorController.insert("{|}")
+        }
         Menu(L("计算器")) {
             Button(L("每次填入时输入算式")) {
                 textEditorController.insert("{calc}")
@@ -1533,6 +1549,25 @@ struct PresetEditorView: View {
                         .font(.system(size: 10))
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(L("在文字中加入 {|} 可指定填入后光标停留的位置；「填入后」可选择紧接着自动按下的按键。"))
+                            .font(.system(size: 10))
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        HStack(spacing: 10) {
+                            Text(L("填入后"))
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(.secondary)
+                            Picker("", selection: postInsertBinding) {
+                                ForEach(PostInsertAction.allCases) { action in
+                                    Text(action.title).tag(action)
+                                }
+                            }
+                            .pickerStyle(.segmented)
+                            .labelsHidden()
+                        }
+                        .help(L("填入文字后，自动在目标应用按下所选按键"))
+                    }
                     HStack(spacing: 10) {
                         Text(Lf("%d 字 · %d 行", slot.text.count, lineCount))
                             .font(.system(size: 10))
@@ -1840,12 +1875,14 @@ private struct DynamicCalculatorSheet: View {
 struct ShortcutSettingsView: View {
     @ObservedObject var model: AppModel
     @StateObject private var recorder = ShortcutRecorder()
+    @StateObject private var captureRecorder = ShortcutRecorder()
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 header
                 shortcutCard
+                captureCard
                 tipCard
             }
             .padding(28)
@@ -1853,6 +1890,7 @@ struct ShortcutSettingsView: View {
         }
         .onDisappear {
             recorder.cancel()
+            captureRecorder.cancel()
         }
     }
 
@@ -1860,7 +1898,7 @@ struct ShortcutSettingsView: View {
         VStack(alignment: .leading, spacing: 6) {
             Text(L("快捷键"))
                 .font(.system(size: 19, weight: .bold))
-            Text(L("设置呼出和收起面板的全局快捷键。"))
+            Text(L("设置呼出面板和保存选中文字的全局快捷键。"))
                 .font(.system(size: 12))
                 .foregroundStyle(.secondary)
         }
@@ -1875,7 +1913,12 @@ struct ShortcutSettingsView: View {
             .buttonStyle(.bordered)
         } else {
             Button(L("录制新快捷键")) {
+                captureRecorder.cancel()
                 recorder.start(model: model) { newShortcut in
+                    if newShortcut == model.settings.captureShortcut {
+                        recorder.hint = L("不能与保存文字的快捷键相同")
+                        return
+                    }
                     model.settings.shortcut = newShortcut
                 }
             }
@@ -1949,6 +1992,105 @@ struct ShortcutSettingsView: View {
                 .stroke(
                     recorder.isRecording ? Color.accentColor.opacity(0.7) : Color.primary.opacity(0.06),
                     lineWidth: recorder.isRecording ? 1.5 : 1
+                )
+        )
+    }
+
+    @ViewBuilder
+    private var captureRecordButton: some View {
+        if captureRecorder.isRecording {
+            Button(L("取消录制")) {
+                captureRecorder.cancel()
+            }
+            .buttonStyle(.bordered)
+        } else {
+            Button(L("录制新快捷键")) {
+                recorder.cancel()
+                captureRecorder.start(model: model) { newShortcut in
+                    if newShortcut == model.settings.shortcut {
+                        captureRecorder.hint = L("不能与呼出面板的快捷键相同")
+                        return
+                    }
+                    model.settings.captureShortcut = newShortcut
+                }
+            }
+            .buttonStyle(.borderedProminent)
+        }
+    }
+
+    private var captureCard: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack {
+                Text(L("保存选中文字"))
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                Spacer()
+                if captureRecorder.isRecording {
+                    HStack(spacing: 6) {
+                        ProgressView()
+                            .controlSize(.small)
+                        Text(L("正在录制"))
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(Color.accentColor)
+                    }
+                }
+            }
+
+            HStack(spacing: 16) {
+                if let shortcut = model.settings.captureShortcut {
+                    ShortcutKeycaps(shortcut: shortcut, fontSize: 19)
+                } else {
+                    Text(L("未设置"))
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                captureRecordButton
+            }
+
+            if captureRecorder.isRecording {
+                Text(L("请按下新的组合键…纯修饰键快捷键请松开后生效，按 Esc 取消。"))
+                    .font(.system(size: 11))
+                    .foregroundStyle(Color.accentColor)
+            } else {
+                Text(L("按下后会把当前应用里选中的文字（取不到时用剪贴板文字）保存到匹配预设的第一个空位；不会修改剪贴板。"))
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            if let hint = captureRecorder.hint {
+                Text(hint)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.orange)
+            }
+
+            Divider()
+
+            HStack {
+                Button(L("清除快捷键")) {
+                    captureRecorder.cancel()
+                    model.settings.captureShortcut = nil
+                }
+                .buttonStyle(.borderless)
+                .font(.system(size: 11))
+                .disabled(model.settings.captureShortcut == nil)
+                Spacer()
+                Text(L("可选；不设置则只使用手动添加入口"))
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(22)
+        .background(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(Color(nsColor: .controlBackgroundColor).opacity(0.5))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .stroke(
+                    captureRecorder.isRecording ? Color.accentColor.opacity(0.7) : Color.primary.opacity(0.06),
+                    lineWidth: captureRecorder.isRecording ? 1.5 : 1
                 )
         )
     }

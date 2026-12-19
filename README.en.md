@@ -8,10 +8,11 @@
 
 Slot is a small macOS menu bar utility: press a global shortcut to open a floating panel, pick a slot with the mouse or keyboard, and the saved text is inserted into the app you were using. It supports per-app presets, a searchable icon library, custom captions on icons, and folders (nested up to two levels) that expand on hover or when reached with the arrow keys.
 
-> Current version: **v1.4.5**. See [GitHub Releases](https://github.com/xiray/slot/releases) for downloads and full release notes.
+> Current version: **v1.5.0**. See [GitHub Releases](https://github.com/xiray/slot/releases) for downloads and full release notes.
 
 ## Contents
 
+- [What's new in v1.5.0](#whats-new-in-v150)
 - [What's new in v1.4.5](#whats-new-in-v145)
 - [What's new in v1.4.4](#whats-new-in-v144)
 - [What's new in v1.4.3](#whats-new-in-v143)
@@ -27,6 +28,13 @@ Slot is a small macOS menu bar utility: press a global shortcut to open a floati
 - [Build from source](#build-from-source)
 - [Releasing](#releasing)
 - [Project structure](#project-structure)
+
+## What's new in v1.5.0
+
+- **Cursor position and after-insert action**: put `{|}` in slot text to choose where the caret lands after insertion; every regular slot can optionally press `Tab`, `Return`, or `↓` automatically, making sequential form filling much faster
+- **More dynamic placeholders**: `{clipboard}` (read-only clipboard text), date/time offsets such as `{date+7d:yyyy-MM-dd}` and `{time+30m:HH:mm}`, `{uuid}`, and `{random:A|B|C}`
+- **Panel search and recents**: with the panel open, press `/` or start typing a letter to search root slots and nested children of the current preset; an empty query shows recently used slots, with `↑`/`↓` to select, `Return` to insert, and `Esc` to go back
+- **One-key save of selected text / clipboard as a slot**: record a second global shortcut in **Shortcut** to save the text selected in the current app (or clipboard text as a fallback) into the first free slot of the matched preset without modifying the clipboard; the menu bar also offers **Save Clipboard Text as Slot**
 
 ## What's new in v1.4.5
 
@@ -112,6 +120,10 @@ Slot is a small macOS menu bar utility: press a global shortcut to open a floati
 - **App presets**: Slot automatically matches a preset to the app you are using, falling back to the global preset. New app presets are copied from the current global preset, including captions and folders
 - **Multi-line text**: slot text can contain line breaks; press `Return` while editing, or click **Insert Line Break** to add one at the cursor. Dynamic placeholders are resolved when the slot is inserted
 - **Dynamic content**: slot text can embed `{date:…}`, `{time:…}`, `{datetime:…}`, and `{calc}` placeholders that are recalculated at insertion time. Date/time formats are set per placeholder; a slot containing `{calc}` opens an expression field after you press Return, and `{calc:expression}` is also supported as a fixed expression
+- **Cursor position and after-insert action**: put `{|}` in the text to choose where the caret lands after insertion; each slot can optionally press `Tab`, `Return`, or `↓` automatically, which makes filling forms in sequence much faster
+- **More placeholders**: `{clipboard}`, date/time offsets such as `{date+7d:yyyy-MM-dd}` and `{time+30m:HH:mm}`, `{uuid}`, and `{random:A|B|C}`
+- **Panel search and recents**: while the panel is open, press `/` or simply start typing a letter to search the current preset (including children of folders and subfolders). With an empty query the search box shows recently used slots; `↑` / `↓` selects, `Return` inserts, and `Esc` goes back
+- **One-key save of selected text**: record a second global shortcut in **Shortcut** to save the text selected in the current app (or clipboard text as a fallback) into the first free slot of the matched preset without modifying the clipboard. The menu bar also offers **Save Clipboard Text as Slot**
 - **Clipboard protection**: after an automatic paste, the previous clipboard is restored by default so the inserted text is not left behind; can be turned off in **Permissions & Help → Clipboard**
 - **Reliable auto-paste**: after the panel closes, Slot waits until the target app is actually frontmost before sending the paste instead of using a fixed delay. If the target does not respond or the clipboard is changed by something else while waiting, Slot reports it and inserts nothing
 - **Launch at Login**: enable it in **Permissions & Help** to start Slot in the background when you log in to macOS. This is system login-item state and is not included in settings backups
@@ -121,7 +133,7 @@ Slot is a small macOS menu bar utility: press a global shortcut to open a floati
 - **Settings**
   - **Appearance & Layout**: rectangle / circle layout, grid size, outer dot count, panel size (60%–150%, default 100%), folder card size (60%–150%, default 100%), colors
   - **Presets & Slots**: the global preset plus per-app presets, with an icon, an icon caption, and text for each slot; turn a slot into a folder, set its capacity (1–16) and columns (1–4), and edit its children
-  - **Shortcut**: record and reset the global shortcut
+  - **Shortcut**: record and reset the global shortcut, plus an optional shortcut for saving selected text
   - **Permissions & Help**: Accessibility permission, interface language, clipboard protection, Launch at Login, settings import / export, and shortcut help
 - **Onboarding**: a paged walkthrough on first launch that can be skipped, and reopened later from the menu bar menu
 - **Menu bar menu**: Open Panel, Accessibility warning (when not granted), Settings, Onboarding, Export Settings, Import Settings, Quit
@@ -275,6 +287,7 @@ Drag **Appearance & Layout → Folder card size** to set the folder card between
 | `Space` / `Return` | Regular root slot: insert; root folder: enter; child: insert |
 | `Esc` | Return from child to folder; collapse an expanded folder; otherwise hide the panel |
 | Number keys `0`–`9` | Insert a top-level regular slot when there are 10 slots or fewer; a top-level folder expands and enters |
+| Letter keys / `/` | Open panel search (a letter prefills the search field); in search, `↑`/`↓` select, `Return` inserts, `Esc` goes back to the panel |
 
 Number keys are not available on folder children; use the arrow keys. For a 3×3 rectangle, number keys follow the numeric keypad: `7 8 9 / 4 5 6 / 1 2 3`.
 
@@ -285,7 +298,15 @@ Edit slot text in **Presets & Slots**:
 - The text box supports multiple lines; press `Return` to add a line break.
 - You can also place the cursor where you want it and click **Insert Line Break**.
 - The character and line counts are shown below the editor.
-- When you pick the slot, the text—including line breaks—is inserted as-is.
+- When you pick the slot, the text—including line breaks—is inserted as-is, with dynamic placeholders resolved at that moment.
+
+### Cursor position and after-insert action
+
+- Put `{|}` in slot text to mark where the caret should land after insertion. For example, `【{|}】` leaves the caret between the brackets so you can keep typing. **Dynamic → Cursor position ({|})** inserts the marker at the caret.
+- To insert a literal `{|}`, write `\{|}`.
+- Every non-folder slot has an **After insert** option below the editor: `None`, `Tab`, `Return`, or `↓`. After the text is inserted, Slot presses that key in the target app automatically; “Name + Tab”, “Phone + Tab”, “Address + Return” is a quick way to fill forms in sequence.
+- Caret movement and the follow-up key are only sent when the automatic paste actually happens; nothing extra is sent without Accessibility permission, when the text is only copied, or when **After insert** is `None`.
+- These settings are stored per slot and travel with presets in export / import. Older settings files without the field default to `None`.
 
 ### Dynamic content (date, time, calculator)
 
@@ -306,15 +327,40 @@ Click **Dynamic** above **Text to insert** to add one:
 | `{datetime:yyyy年M月d日 HH:mm}` | Date and time in a specific format | `2026年12月18日 21:05` |
 | `{calc}` | Enter an expression at insertion time | Press Return in the panel, then enter `(1200 + 300) * 0.8` → `1200` |
 | `{calc:(1200 + 300) * 0.8}` | Fixed expression | `1200` |
+| `{clipboard}` | Clipboard text at insertion time (read-only; the clipboard is not modified) | Clipboard `Order-#42` → `Order-#42` |
+| `{date+7d:yyyy-MM-dd}` | Date offset: `+/-`, a positive number, and a unit | 7 days later → `2026-12-25` |
+| `{time+30m:HH:mm}` | Time offset | 30 minutes later → `21:35` |
+| `{uuid}` | A new lowercase UUID | `a1b2c3d4-…` |
+| `{random:A|B|C}` | Pick one `\|`-separated option at random | `B` (may differ each time) |
 
 Notes:
 
 - Date formats use ICU / `DateFormatter` patterns: `yyyy` year, `MM` month, `dd` day, `HH` hour (24-hour), `hh` hour (12-hour), `mm` minute, `ss` second, `EEEE` weekday, `a` AM/PM. Mind the case difference between `MM` (month) and `mm` (minute), and between `HH` and `hh`.
 - The calculator supports `+ - * / ^`, parentheses, decimals, and `%` (percent: `200 * 10%` = `20`); `×`, `÷`, and full-width parentheses are also accepted. Results keep up to 10 decimal places, and exponents must be integers between -64 and 64.
+- Offset units: `d` days, `w` weeks, `mo` months, `y` years, `h` hours, `m` minutes, `s` seconds. `date` accepts `d/w/mo/y`, `time` accepts `h/m/s`, and `datetime` accepts all of them; an unsupported unit leaves the placeholder untouched (for example `{date+2h}`). The amount must be a positive integer up to 100000.
+- `{clipboard}` reads the clipboard text at the moment of insertion; if the clipboard has no text (or no text is passed in), it stays as `{clipboard}`. It never writes to the clipboard, so clipboard protection still applies.
+- `{random:…}` picks again on every insertion, and `{uuid}` generates a fresh value each time. The preview only shows one example.
 - `{calc}` can be mixed with plain text and date placeholders, for example `Budget {calc} ({date:MMM d})`: enter an expression first, then the result and date are inserted together. Every use asks for a new expression, so the same calculator slot can be reused again and again.
 - The editor shows the raw placeholder; the **Insert preview** below it shows the result for the current time (`{calc}` is filled in at insertion time). Insertion into another app recalculates, so what is saved is the template, not a snapshot of one result.
 - Unknown or invalid placeholders (such as `{calc:1/0}` or `{unknown}`) are inserted as written. To write a literal `{date}`, escape it as `\{date}`.
 - Editing placeholders inside the text field uses the field's own text undo (`⌘Z` undoes typing first, then structural slot edits).
+
+### Panel search and recents
+
+- With the panel open, press `/` to open the search box, or just start typing any letter to open it prefilled with that letter. Search covers every insertable slot of the current preset, including children of folders and second-level folders.
+- Matching ignores case, width, and diacritics and looks at icon captions, raw inserted text, and folder names; matches at the start of the title or caption come first, up to 8 results.
+- `↑` / `↓` select a result, `Return` inserts it, and `Esc` closes search and goes back to the panel. Hovering moves the selection and clicking inserts directly. Chinese IME composition is supported: while text is marked, arrows and Return go to the input method first.
+- With an empty query the box shows **Recently Used**: slots used in the current preset, newest first (up to 6 shown, up to 24 stored); stale paths are skipped automatically. Recents are tracked per preset and saved with the settings.
+- Picking a dynamic or `{calc}` slot from search follows exactly the same insertion flow as choosing it in the panel.
+
+### One-key save of selected text / clipboard
+
+- The **Save Selected Text** card in **Shortcut** records a second global shortcut (optional; unset by default). It must differ from the open-panel shortcut.
+- When pressed, Slot reads the selected text of the current app through Accessibility; if there is none, it uses clipboard text instead. The clipboard is never modified.
+- Where it goes: the app's own preset if one exists, otherwise the global preset. It prefers the first free visible regular slot of the current layout; when all visible slots are used it takes the first unused root slot in the preset (the toast notes that it is hidden by the current layout); if all 16 root slots are in use it reports that there is no free slot.
+- The new slot gets the icon `text.bubble.fill` and a caption made from the first 12 characters of the first line. Saving can be undone with `⌘Z` and is written to settings immediately.
+- Without a shortcut, click the menu bar icon and choose **Save Clipboard Text as Slot**; it saves the clipboard text into the matched preset of the last external app.
+- Reading the selection needs Accessibility permission; the clipboard is still only read, never written, by this feature.
 
 ### Clipboard protection
 
@@ -460,7 +506,7 @@ Run the automated tests:
 swift test
 ```
 
-They cover old-settings compatibility, caption/folder encoding and decoding, two-level folder preservation and cleanup beyond two levels, folder capacity/columns and configured-child detection, compact wrapping after placeholders are hidden, empty folders, root/child/grandchild drag reordering and cross-level swaps, second-level card anchoring, compacting, preset undo/redo and undo of adding/deleting presets, folder-size independence, all four anchored expansion directions and screen bounds, root/card positions inside the expanded window, and the validity and uniqueness of the built-in SF Symbol library.
+They cover old-settings compatibility, caption/folder encoding and decoding, two-level folder preservation and cleanup beyond two levels, folder capacity/columns and configured-child detection, compact wrapping after placeholders are hidden, empty folders, root/child/grandchild drag reordering and cross-level swaps, second-level card anchoring, compacting, preset undo/redo and undo of adding/deleting presets, date/time formats and offsets, the calculator, the cursor marker, clipboard/random/UUID placeholders, coding compatibility of the after-insert action, recents, quick capture, search entry flattening and matching, folder-size independence, all four anchored expansion directions and screen bounds, root/card positions inside the expanded window, and the validity and uniqueness of the built-in SF Symbol library.
 
 ## Releasing
 

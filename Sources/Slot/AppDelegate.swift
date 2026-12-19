@@ -9,9 +9,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     let model: AppModel
     let panelController: PanelController
     let hotKey: HotKeyManager
+    let captureHotKey: HotKeyManager
 
     private var statusItem: NSStatusItem?
     private var openPanelMenuItem: NSMenuItem?
+    private var captureMenuItem: NSMenuItem?
     private var permissionWarningItem: NSMenuItem?
     private var settingsMenuItem: NSMenuItem?
     private var onboardingMenuItem: NSMenuItem?
@@ -36,6 +38,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         self.model = model
         self.panelController = PanelController(model: model)
         self.hotKey = HotKeyManager(model: model)
+        self.captureHotKey = HotKeyManager(model: model, source: .capture)
         super.init()
     }
 
@@ -44,6 +47,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
         hotKey.onTrigger = { [weak self] in
             self?.panelController.toggle()
+        }
+        captureHotKey.onTrigger = { [weak self] in
+            self?.captureSelectedTextAsSlot()
         }
         settingsCancellable = model.$settings.sink { [weak self] _ in
             self?.refreshLocalizedChrome()
@@ -60,11 +66,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
         model.refreshPermissions()
         hotKey.installIfNeeded()
+        captureHotKey.installIfNeeded()
 
         let timer = Timer(timeInterval: 1.0, repeats: true) { [weak self] _ in
             guard let self else { return }
             self.model.refreshPermissions()
             self.hotKey.installIfNeeded()
+            self.captureHotKey.installIfNeeded()
             self.showPermissionAlertIfNeeded()
         }
         RunLoop.main.add(timer, forMode: .common)
@@ -113,6 +121,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         model.refreshPermissions()
         model.refreshLaunchAtLogin()
         hotKey.installIfNeeded()
+        captureHotKey.installIfNeeded()
     }
 
     // MARK: - Setup
@@ -164,6 +173,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         openItem.target = self
         menu.addItem(openItem)
         openPanelMenuItem = openItem
+
+        let captureItem = NSMenuItem(title: L("把剪贴板文字存为格子"), action: #selector(captureClipboardAction), keyEquivalent: "")
+        captureItem.target = self
+        menu.addItem(captureItem)
+        captureMenuItem = captureItem
 
         let permissionItem = NSMenuItem(title: L("⚠︎ 辅助功能权限未开启…"), action: #selector(openPermissionAction), keyEquivalent: "")
         permissionItem.target = self
@@ -219,6 +233,50 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
     // MARK: - Menu actions
 
+    /// Triggered by the optional capture shortcut. Reads the selected text of
+    /// the frontmost app (falling back to clipboard text) and stores it as the
+    /// first free slot of the matched preset, without modifying the clipboard.
+    private func captureSelectedTextAsSlot() {
+        let frontmost = NSWorkspace.shared.frontmostApplication
+        let bundleID: String? = {
+            guard let frontmost, frontmost.bundleIdentifier != Bundle.main.bundleIdentifier else { return nil }
+            return frontmost.bundleIdentifier
+        }()
+
+        var captured = SelectionCapture.selectedText()
+        if captured == nil || captured?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == true {
+            captured = NSPasteboard.general.string(forType: .string)
+        }
+        saveCapturedText(captured, bundleID: bundleID)
+    }
+
+    @objc private func captureClipboardAction() {
+        saveCapturedText(
+            NSPasteboard.general.string(forType: .string),
+            bundleID: model.lastExternalApp?.bundleIdentifier
+        )
+    }
+
+    private func saveCapturedText(_ captured: String?, bundleID: String?) {
+        guard let raw = captured?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else {
+            Toast.shared.show(L("没有选中的文字或可用的剪贴板文字"), duration: 2.4)
+            return
+        }
+        guard let result = model.addCapturedSlot(text: raw, bundleID: bundleID) else {
+            Toast.shared.show(L("当前预设没有空闲格子，无法保存"), duration: 2.4)
+            return
+        }
+        let visibleSlotCount = LayoutEngine.geometry(for: model.settings).slotCount
+        if result.slotIndex < visibleSlotCount {
+            Toast.shared.show(Lf("已保存到「%@」第 %d 格", result.presetName, result.slotIndex + 1), duration: 2.2)
+        } else {
+            Toast.shared.show(
+                Lf("已保存到「%@」第 %d 格（当前布局未显示）", result.presetName, result.slotIndex + 1),
+                duration: 2.6
+            )
+        }
+    }
+
     /// Reached through the responder chain only when the focused text view
     /// could not handle the edit itself, so text undo keeps working while
     /// structural preset edits (drag, compact, folder changes, …) can also be
@@ -251,6 +309,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         openPanelMenuItem?.title = Lf("打开面板（%@）", model.settings.shortcut.displayString)
+        captureMenuItem?.title = L("把剪贴板文字存为格子")
         permissionWarningItem?.title = L("⚠︎ 辅助功能权限未开启…")
         permissionWarningItem?.isHidden = model.accessibilityTrusted
         settingsMenuItem?.title = L("设置…")
