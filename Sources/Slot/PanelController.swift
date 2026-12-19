@@ -11,6 +11,7 @@ final class PanelController: NSObject {
     private let model: AppModel
     private let window: PanelWindow
     private let calculatorPrompt = CalculatorPromptController()
+    private let searchPrompt = PanelSearchController()
 
     private(set) var isShown = false
     private var animationGeneration = 0
@@ -94,6 +95,7 @@ final class PanelController: NSObject {
 
     func show() {
         calculatorPrompt.close()
+        searchPrompt.close()
         guard !isShown else { return }
         guard !model.isRecordingShortcut else { return }
 
@@ -439,7 +441,8 @@ final class PanelController: NSObject {
             enterFolder(index: index, focusFirstItem: true)
             return
         }
-        insertText(preset.slots[index].text)
+        recordUse(path: [index])
+        insertText(preset.slots[index].text, postAction: preset.slots[index].postInsert)
     }
 
     private func activateFolderItem(folderIndex: Int, itemIndex: Int) {
@@ -455,7 +458,8 @@ final class PanelController: NSObject {
             enterSubfolder(folderIndex: folderIndex, itemIndex: itemIndex, focusFirstItem: true)
             return
         }
-        insertText(item.text)
+        recordUse(path: [folderIndex, itemIndex])
+        insertText(item.text, postAction: item.postInsert)
     }
 
     private func activateSubfolderItem(folderIndex: Int, itemIndex: Int, targetItemIndex: Int) {
@@ -465,19 +469,27 @@ final class PanelController: NSObject {
               let subfolder = folder.folderItems?[safe: itemIndex], subfolder.isFolder,
               let item = subfolder.folderItems?[safe: targetItemIndex],
               item.isConfigured, !item.isFolder else { return }
-        insertText(item.text)
+        recordUse(path: [folderIndex, itemIndex, targetItemIndex])
+        insertText(item.text, postAction: item.postInsert)
     }
 
-    private func insertText(_ template: String) {
+    private func recordUse(path: [Int]) {
+        let presetID = model.activePreset?.id ?? model.globalPreset.id
+        model.recordRecentUse(presetID: presetID, path: path)
+    }
+
+    private func insertText(_ template: String, postAction: PostInsertAction = .none) {
         // A bare {calc} asks for an expression after the slot is chosen, so
         // the same slot can be used as a calculator again and again.
         if DynamicText.requiresCalculatorInput(template) {
-            presentCalculatorPrompt(for: template)
+            presentCalculatorPrompt(for: template, postAction: postAction)
             return
         }
         // Dynamic placeholders such as {date:yyyy-MM-dd} are resolved at the
         // moment of insertion so every slot keeps its own format.
-        let text = DynamicText.render(template)
+        let clipboardText = NSPasteboard.general.string(forType: .string)
+        let rendered = DynamicText.renderWithCursor(template, clipboard: clipboardText)
+        let text = rendered.text
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             hide {
                 Toast.shared.show(L("这个格子还没有设置文字"))
@@ -492,12 +504,14 @@ final class PanelController: NSObject {
                 text: text,
                 target: target,
                 trusted: self.model.accessibilityTrusted,
-                restoreClipboard: self.model.settings.restoreClipboard
+                restoreClipboard: self.model.settings.restoreClipboard,
+                postAction: postAction,
+                cursorUTF16Offset: rendered.cursorUTF16Offset
             )
         }
     }
 
-    private func presentCalculatorPrompt(for template: String) {
+    private func presentCalculatorPrompt(for template: String, postAction: PostInsertAction) {
         let center = NSPoint(x: window.frame.midX, y: window.frame.midY)
         let target = previousApp
         hide { [weak self] in
@@ -507,13 +521,20 @@ final class PanelController: NSObject {
                 center: center,
                 onSubmit: { [weak self] expression in
                     guard let self else { return }
-                    let rendered = DynamicText.render(template, calculator: expression)
+                    let clipboardText = NSPasteboard.general.string(forType: .string)
+                    let rendered = DynamicText.renderWithCursor(
+                        template,
+                        calculator: expression,
+                        clipboard: clipboardText
+                    )
                     self.model.refreshPermissions()
                     PasteService.paste(
-                        text: rendered,
+                        text: rendered.text,
                         target: target,
                         trusted: self.model.accessibilityTrusted,
-                        restoreClipboard: self.model.settings.restoreClipboard
+                        restoreClipboard: self.model.settings.restoreClipboard,
+                        postAction: postAction,
+                        cursorUTF16Offset: rendered.cursorUTF16Offset
                     )
                 },
                 onCancel: { [weak self] in
@@ -521,6 +542,38 @@ final class PanelController: NSObject {
                 }
             )
         }
+    }
+
+    private func presentSearch(prefill: String) {
+        guard isShown else { return }
+        let preset = model.activePreset ?? model.globalPreset
+        let entries = SlotSearch.entries(in: preset)
+        let recentPaths = model.settings.recentSlots
+            .filter { $0.presetID == preset.id }
+            .map(\.path)
+        let center = NSPoint(x: window.frame.midX, y: window.frame.midY)
+        hide { [weak self] in
+            guard let self else { return }
+            self.searchPrompt.show(
+                center: center,
+                entries: entries,
+                recentPaths: recentPaths,
+                prefill: prefill,
+                onPick: { [weak self] path in
+                    self?.pickSearchResult(path: path)
+                },
+                onCancel: { [weak self] in
+                    self?.show()
+                }
+            )
+        }
+    }
+
+    private func pickSearchResult(path: [Int]) {
+        let preset = model.activePreset ?? model.globalPreset
+        guard let slot = preset.content(at: path), !slot.isFolder, slot.isConfigured else { return }
+        recordUse(path: path)
+        insertText(slot.text, postAction: slot.postInsert)
     }
 
     private func moveRootSelection(angleDegrees: Double) {
@@ -708,12 +761,28 @@ final class PanelController: NSObject {
             return true
         default:
             guard modifiersAllowed else { return false }
-            guard let key = Self.digitKey(for: event.keyCode) else { return false }
-            guard model.selectedFolderItemIndex == nil else { return false }
-            let geometry = LayoutEngine.geometry(for: model.settings)
-            if let index = geometry.numberKeys.firstIndex(where: { $0 == key }) {
-                activate(index: index)
-                return true
+            if let key = Self.digitKey(for: event.keyCode) {
+                guard model.selectedFolderItemIndex == nil else { return false }
+                let geometry = LayoutEngine.geometry(for: model.settings)
+                if let index = geometry.numberKeys.firstIndex(where: { $0 == key }) {
+                    activate(index: index)
+                    return true
+                }
+                return false
+            }
+            // Type-to-search: "/" opens an empty search; any other printable
+            // letter starts a search prefilled with it (digits stay direct-fill).
+            if event.modifierFlags.intersection([.command, .option, .control]).isEmpty,
+               let characters = event.charactersIgnoringModifiers, !characters.isEmpty {
+                if characters == "/" {
+                    presentSearch(prefill: "")
+                    return true
+                }
+                if characters.count == 1, let first = characters.first,
+                   first.isLetter {
+                    presentSearch(prefill: characters.lowercased())
+                    return true
+                }
             }
             return false
         }
@@ -826,7 +895,8 @@ final class PanelController: NSObject {
         removeMonitors()
 
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown]) { [weak self] event in
-            guard let self, self.isShown else { return event }
+            guard let self, self.isShown,
+                  !self.calculatorPrompt.isShowing, !self.searchPrompt.isShowing else { return event }
             if self.handleKey(event) {
                 return nil
             }

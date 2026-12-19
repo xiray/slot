@@ -87,6 +87,35 @@ enum L10n {
         "支持 + - * / ^、括号和百分号 %，例如 1200*0.8 或 2^10。计算会在每次填入时重新进行。": "Supports + - * / ^, parentheses, and percent %, e.g. 1200*0.8 or 2^10. The calculation runs again each time the slot is inserted.",
         "计算结果": "Result",
         "表达式无效": "Invalid expression",
+        "无": "None",
+        "填入后": "After insert",
+        "填入文字后，自动在目标应用按下所选按键": "Press this key in the target app right after inserting the text",
+        "在文字中加入 {|} 可指定填入后光标停留的位置；「填入后」可选择紧接着自动按下的按键。": "Add {|} to the text to choose where the caret lands after insertion; After insert picks a key to press right afterwards.",
+        "光标位置（{|}）": "Cursor position ({|})",
+
+        // Panel search / recent
+        "搜索格子（图标文字或填入文字）…": "Search slots (label or text)…",
+        "Esc 返回": "Esc to go back",
+        "还没有最近使用的格子，输入关键词开始搜索": "No recent slots yet — type to search",
+        "没有匹配的格子": "No matching slots",
+        "最近使用": "Recently Used",
+        "↑↓ 选择 · Return 填入 · Esc 返回": "↑↓ to select · Return to insert · Esc to go back",
+        "未命名格子": "Untitled slot",
+
+        // Save selected text / clipboard as slot
+        "保存选中文字": "Save Selected Text",
+        "把剪贴板文字存为格子": "Save Clipboard Text as Slot",
+        "没有选中的文字或可用的剪贴板文字": "No selected text or clipboard text is available",
+        "当前预设没有空闲格子，无法保存": "The current preset has no free slot to save into",
+        "已保存到「%@」第 %d 格": "Saved to “%@”, slot %d",
+        "已保存到「%@」第 %d 格（当前布局未显示）": "Saved to “%@”, slot %d (hidden by the current layout)",
+        "设置呼出面板和保存选中文字的全局快捷键。": "Set the global shortcuts for opening the panel and saving selected text.",
+        "不能与保存文字的快捷键相同": "Must differ from the save-text shortcut",
+        "不能与呼出面板的快捷键相同": "Must differ from the open-panel shortcut",
+        "按下后会把当前应用里选中的文字（取不到时用剪贴板文字）保存到匹配预设的第一个空位；不会修改剪贴板。": "Saves the text selected in the current app (or the clipboard text as a fallback) into the first free slot of the matched preset; the clipboard is never modified.",
+        "清除快捷键": "Clear Shortcut",
+        "可选；不设置则只使用手动添加入口": "Optional; leave unset to use only the manual entry",
+        "未设置": "Not set",
 
         // Onboarding
         "语言": "Language",

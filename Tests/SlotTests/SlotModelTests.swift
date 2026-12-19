@@ -698,4 +698,190 @@ final class SlotModelTests: XCTestCase {
         XCTAssertEqual(DynamicText.render("预算 {calc} 元"), "预算 {calc} 元")
         XCTAssertEqual(DynamicText.render("预算 {calc} 元", calculator: "1/0"), "预算 {calc} 元")
     }
+
+    // MARK: - Cursor marker, extended placeholders, search & capture
+
+    func testCursorMarkerReportsUTF16OffsetAndIsStripped() throws {
+        let (date, calendar) = try fixedDate()
+        let locale = Locale(identifier: "en_US_POSIX")
+
+        let plain = DynamicText.renderWithCursor("Hello {|}world")
+        XCTAssertEqual(plain.text, "Hello world")
+        XCTAssertEqual(plain.cursorUTF16Offset, 6)
+
+        let dated = DynamicText.renderWithCursor(
+            "日期 {date:yyyy-MM-dd} {|}结束",
+            now: date,
+            calendar: calendar,
+            locale: locale
+        )
+        XCTAssertEqual(dated.text, "日期 2026-12-18 结束")
+        XCTAssertEqual(dated.cursorUTF16Offset, 14)
+        XCTAssertEqual(dated.text.utf16.count - dated.cursorUTF16Offset!, 2)
+
+        let emoji = DynamicText.renderWithCursor("😀{|}abc")
+        XCTAssertEqual(emoji.text, "😀abc")
+        XCTAssertEqual(emoji.cursorUTF16Offset, 2)
+
+        let multiple = DynamicText.renderWithCursor("a{|}b{|}c")
+        XCTAssertEqual(multiple.text, "abc")
+        XCTAssertEqual(multiple.cursorUTF16Offset, 1)
+
+        let escaped = DynamicText.renderWithCursor("\\{|}")
+        XCTAssertEqual(escaped.text, "{|}")
+        XCTAssertNil(escaped.cursorUTF16Offset)
+
+        XCTAssertNil(DynamicText.renderWithCursor("no marker").cursorUTF16Offset)
+        XCTAssertEqual(DynamicText.render("A {|} B"), "A  B")
+    }
+
+    func testClipboardRandomAndUUIDPlaceholders() {
+        XCTAssertEqual(DynamicText.render("Hi {clipboard}/{clipboard}!", clipboard: "Ray"), "Hi Ray/Ray!")
+        XCTAssertEqual(DynamicText.render("Hi {clipboard}!"), "Hi {clipboard}!")
+        XCTAssertEqual(DynamicText.render("Hi {clipboard}!", clipboard: ""), "Hi !")
+
+        let random = DynamicText.render("{random:red|green|blue}")
+        XCTAssertTrue(["red", "green", "blue"].contains(random))
+        XCTAssertEqual(DynamicText.render("{random:only}"), "only")
+        XCTAssertEqual(DynamicText.render("{random:}"), "{random:}")
+
+        let uuid = DynamicText.render("{uuid}")
+        XCTAssertEqual(uuid.count, 36)
+        XCTAssertNotNil(UUID(uuidString: uuid))
+        XCTAssertEqual(uuid, uuid.lowercased())
+        XCTAssertNotEqual(uuid, DynamicText.render("{uuid}"))
+    }
+
+    func testDateAndTimeOffsets() throws {
+        let (date, calendar) = try fixedDate()
+        let locale = Locale(identifier: "en_US_POSIX")
+        func render(_ template: String) -> String {
+            DynamicText.render(template, now: date, calendar: calendar, locale: locale)
+        }
+
+        XCTAssertEqual(render("{date+1d:yyyy-MM-dd}"), "2026-12-19")
+        XCTAssertEqual(render("{date-1mo:yyyy-MM-dd}"), "2026-11-18")
+        XCTAssertEqual(render("{date+1w:yyyy-MM-dd}"), "2026-12-25")
+        XCTAssertEqual(render("{date+1y:yyyy-MM-dd}"), "2027-12-18")
+        XCTAssertEqual(render("{date+7d}"), "2026-12-25")
+        XCTAssertEqual(render("{time+30m:HH:mm}"), "21:35")
+        XCTAssertEqual(render("{time-1h:HH:mm}"), "20:05")
+        XCTAssertEqual(render("{datetime+2h:yyyy-MM-dd HH:mm}"), "2026-12-18 23:05")
+        XCTAssertEqual(render("{datetime+90m:yyyy-MM-dd HH:mm}"), "2026-12-18 22:35")
+
+        // Units that do not apply to the token kind leave it untouched.
+        XCTAssertEqual(render("{date+2h:yyyy-MM-dd}"), "{date+2h:yyyy-MM-dd}")
+        XCTAssertEqual(render("{time+1mo:HH:mm}"), "{time+1mo:HH:mm}")
+    }
+
+    func testPostInsertActionAndNewSettingsFieldsSurviveCoding() throws {
+        let legacy = try JSONDecoder().decode(
+            SlotContent.self,
+            from: Data(#"{"icon":"heart.fill","text":"Thanks"}"#.utf8)
+        )
+        XCTAssertEqual(legacy.postInsert, .none)
+
+        var slot = SlotContent(icon: "star.fill", text: "hi")
+        slot.postInsert = .tab
+        let decodedSlot = try JSONDecoder().decode(SlotContent.self, from: try JSONEncoder().encode(slot))
+        XCTAssertEqual(decodedSlot.postInsert, .tab)
+        XCTAssertEqual(decodedSlot.text, "hi")
+
+        let legacySettings = Data(
+            #"{"shape":"circle","rectSize":3,"circleCount":8,"slotColor":{"r":1,"g":1,"b":1,"a":1},"highlightColor":{"r":0,"g":0,"b":1,"a":1},"textColor":{"r":0,"g":0,"b":0,"a":1},"panelScale":1,"language":"chinese","presets":[]}"#.utf8
+        )
+        let decodedSettings = try JSONDecoder().decode(AppSettings.self, from: legacySettings)
+        XCTAssertNil(decodedSettings.captureShortcut)
+        XCTAssertTrue(decodedSettings.recentSlots.isEmpty)
+        XCTAssertTrue(decodedSettings.restoreClipboard)
+
+        var updated = decodedSettings
+        updated.captureShortcut = Shortcut(keyCode: 1, modifiers: CGEventFlags.maskCommand.rawValue, keyLabel: "S")
+        updated.recentSlots = [RecentSlot(presetID: UUID(), path: [1, 2])]
+        let roundTrip = try JSONDecoder().decode(AppSettings.self, from: try JSONEncoder().encode(updated))
+        XCTAssertEqual(roundTrip.captureShortcut, updated.captureShortcut)
+        XCTAssertEqual(roundTrip.recentSlots, updated.recentSlots)
+    }
+
+    func testRecentSlotsSearchAndQuickCapture() throws {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("slot-capture-test-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let model = AppModel(storeURL: url)
+        let presetID = model.globalPresetID
+
+        model.recordRecentUse(presetID: presetID, path: [0])
+        model.recordRecentUse(presetID: presetID, path: [1])
+        model.recordRecentUse(presetID: presetID, path: [0])
+        XCTAssertEqual(model.settings.recentSlots.map(\.path), [[0], [1]])
+
+        // Use a clean global preset so the first free visible slot is index 1.
+        var settings = model.settings
+        settings.shape = .rectangle
+        settings.rectSize = 3
+        let globalIndex = try XCTUnwrap(settings.presets.firstIndex(where: { $0.isGlobal }))
+        settings.presets[globalIndex].slots = (0..<16).map { index in
+            index == 0
+                ? SlotContent(icon: "star.fill", text: "configured")
+                : SlotContent(icon: "square.dashed", text: "")
+        }
+        model.settings = settings
+
+        let captured = try XCTUnwrap(model.addCapturedSlot(text: "hello\nworld", bundleID: nil))
+        XCTAssertEqual(captured.presetName, model.globalPreset.localizedName)
+        XCTAssertEqual(captured.slotIndex, 1)
+        XCTAssertEqual(model.globalPreset.slots[1].text, "hello\nworld")
+        XCTAssertEqual(model.globalPreset.slots[1].label, "hello")
+        XCTAssertEqual(model.globalPreset.slots[1].icon, "text.bubble.fill")
+        XCTAssertTrue(model.canUndo)
+
+        model.undoPresetEdit()
+        XCTAssertFalse(model.globalPreset.slots[1].isConfigured)
+
+        // An existing app preset is preferred over the global preset.
+        model.addAppPreset(bundleID: "com.example.editor", name: "Editor")
+        let appCaptured = try XCTUnwrap(model.addCapturedSlot(text: "from app", bundleID: "com.example.editor"))
+        XCTAssertEqual(appCaptured.presetName, "Editor")
+        XCTAssertEqual(appCaptured.slotIndex, 1)
+        XCTAssertEqual(model.settings.presets.last?.slots[1].text, "from app")
+
+        // Flatten the preset tree for search and recent-resolution.
+        var preset = AppPreset(name: "Search", slots: [
+            SlotContent(icon: "star.fill", text: "Hello there", label: "Greeting"),
+            SlotContent(
+                icon: "folder.fill",
+                text: "",
+                label: "Work",
+                folderItems: [
+                    SlotContent(icon: "doc.fill", text: "Monthly report"),
+                    SlotContent(
+                        icon: "folder.fill",
+                        text: "",
+                        label: "Clients",
+                        folderItems: [SlotContent(icon: "envelope.fill", text: "Invoice mail")]
+                    )
+                ],
+                folderCapacity: 2,
+                folderColumns: 2
+            ),
+            .empty
+        ])
+        let entries = SlotSearch.entries(in: preset)
+        XCTAssertEqual(entries.map(\.path), [[0], [1, 0], [1, 1, 0]])
+        XCTAssertEqual(entries.map(\.title), ["Greeting", "Monthly report", "Invoice mail"])
+        XCTAssertTrue(entries[2].detail.contains("Work"))
+        XCTAssertTrue(entries[2].detail.contains("Clients"))
+
+        XCTAssertEqual(SlotSearch.filter(entries, query: "hello").map(\.path), [[0]])
+        XCTAssertEqual(SlotSearch.filter(entries, query: "invoice").map(\.path), [[1, 1, 0]])
+        XCTAssertEqual(SlotSearch.filter(entries, query: "work").map(\.path), [[1, 0], [1, 1, 0]])
+        XCTAssertTrue(SlotSearch.filter(entries, query: "no-such-term").isEmpty)
+
+        let recent = SlotSearch.resolveRecent(
+            [[1, 0], [9, 9], [0], [1, 0]],
+            entries: entries,
+            limit: 6
+        )
+        XCTAssertEqual(recent.map(\.path), [[1, 0], [0]])
+    }
 }

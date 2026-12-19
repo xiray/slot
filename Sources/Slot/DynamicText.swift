@@ -47,23 +47,130 @@ enum DynamicDateKind: String, CaseIterable, Identifiable {
     }
 }
 
+/// Result of rendering a slot template. `cursorUTF16Offset` is measured in
+/// UTF-16 code units, matching AppKit's text ranges, and points at the `{|}`
+/// cursor marker when the template contains one.
+struct RenderedDynamicText: Equatable {
+    let text: String
+    let cursorUTF16Offset: Int?
+}
+
 /// Resolves the small template language supported in slot text.
 ///
 /// Supported placeholders:
 /// - `{date:yyyy-MM-dd}`, `{time:HH:mm}`, `{datetime:yyyy-MM-dd HH:mm}`
+/// - offsets such as `{date+7d:yyyy-MM-dd}`, `{time+30m:HH:mm}`
+/// - `{clipboard}`, `{uuid}`, `{random:A|B|C}`
 /// - `{calc}` asks for an expression when the slot is inserted
 /// - `{calc:(1200 + 300) * 0.8}`
 ///
 /// A missing or empty format falls back to the token's default format. Unknown
 /// or invalid placeholders are left untouched so arbitrary braces in pasted
 /// code/templates are never mangled. A backslash escapes a literal `{` or `\`.
+/// `{|}` marks where the caret should be placed after insertion.
 enum DynamicText {
     static func render(
         _ template: String,
         now: Date = Date(),
         calendar: Calendar = .current,
         locale: Locale = Locale.current,
-        calculator: String? = nil
+        calculator: String? = nil,
+        clipboard: String? = nil
+    ) -> String {
+        renderWithCursor(
+            template,
+            now: now,
+            calendar: calendar,
+            locale: locale,
+            calculator: calculator,
+            clipboard: clipboard
+        ).text
+    }
+
+    /// Resolves placeholders and strips unescaped `{|}` markers, reporting the
+    /// caret position of the first marker in the rendered text.
+    static func renderWithCursor(
+        _ template: String,
+        now: Date = Date(),
+        calendar: Calendar = .current,
+        locale: Locale = Locale.current,
+        calculator: String? = nil,
+        clipboard: String? = nil
+    ) -> RenderedDynamicText {
+        let markers = cursorMarkerRanges(in: template)
+        let stripped = removingRanges(markers, from: template)
+        let rendered = renderCore(
+            stripped,
+            now: now,
+            calendar: calendar,
+            locale: locale,
+            calculator: calculator,
+            clipboard: clipboard
+        )
+        guard let first = markers.first else {
+            return RenderedDynamicText(text: rendered, cursorUTF16Offset: nil)
+        }
+        let prefix = String(template[template.startIndex..<first.lowerBound])
+        let prefixRendered = renderCore(
+            prefix,
+            now: now,
+            calendar: calendar,
+            locale: locale,
+            calculator: calculator,
+            clipboard: clipboard
+        )
+        return RenderedDynamicText(
+            text: rendered,
+            cursorUTF16Offset: prefixRendered.utf16.count
+        )
+    }
+
+    private static func cursorMarkerRanges(in template: String) -> [Range<String.Index>] {
+        var ranges: [Range<String.Index>] = []
+        var searchStart = template.startIndex
+        while searchStart < template.endIndex,
+              let range = template.range(of: "{|}", range: searchStart..<template.endIndex) {
+            var backslashes = 0
+            var cursor = range.lowerBound
+            while cursor > template.startIndex {
+                let previous = template.index(before: cursor)
+                if template[previous] == "\\" {
+                    backslashes += 1
+                    cursor = previous
+                } else {
+                    break
+                }
+            }
+            if backslashes % 2 == 0 {
+                ranges.append(range)
+            }
+            searchStart = range.upperBound
+        }
+        return ranges
+    }
+
+    private static func removingRanges(
+        _ ranges: [Range<String.Index>],
+        from template: String
+    ) -> String {
+        guard !ranges.isEmpty else { return template }
+        var result = ""
+        var cursor = template.startIndex
+        for range in ranges {
+            result.append(contentsOf: template[cursor..<range.lowerBound])
+            cursor = range.upperBound
+        }
+        result.append(contentsOf: template[cursor..<template.endIndex])
+        return result
+    }
+
+    private static func renderCore(
+        _ template: String,
+        now: Date,
+        calendar: Calendar,
+        locale: Locale,
+        calculator: String?,
+        clipboard: String?
     ) -> String {
         var result = ""
         result.reserveCapacity(template.count)
@@ -98,7 +205,8 @@ enum DynamicText {
                            now: now,
                            calendar: calendar,
                            locale: locale,
-                           calculator: calculator
+                           calculator: calculator,
+                           clipboard: clipboard
                        ) {
                         result.append(resolved)
                         index = template.index(after: close)
@@ -194,17 +302,32 @@ enum DynamicText {
         now: Date,
         calendar: Calendar,
         locale: Locale,
-        calculator: String?
+        calculator: String?,
+        clipboard: String?
     ) -> String? {
         let parts = body.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
         guard let first = parts.first else { return nil }
         let name = first.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let argument: String? = parts.count > 1 ? String(parts[1]) : nil
 
-        if let kind = DynamicDateKind(rawValue: name) {
+        if let token = parseDateToken(name) {
             let trimmed = argument?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            let pattern = trimmed.isEmpty ? kind.defaultFormat : trimmed
-            return format(now, pattern: pattern, calendar: calendar, locale: locale)
+            let pattern = trimmed.isEmpty ? token.kind.defaultFormat : trimmed
+            let date = applyDateOffset(token, to: now, calendar: calendar)
+            return format(date, pattern: pattern, calendar: calendar, locale: locale)
+        }
+
+        switch name {
+        case "clipboard":
+            return clipboard
+        case "uuid":
+            return UUID().uuidString.lowercased()
+        case "random":
+            guard let argument, !argument.isEmpty else { return nil }
+            let options = argument.components(separatedBy: "|")
+            return options.randomElement()
+        default:
+            break
         }
 
         if name == "calc" {
@@ -217,6 +340,58 @@ enum DynamicText {
         }
 
         return nil
+    }
+
+    private struct DateToken {
+        let kind: DynamicDateKind
+        let offset: Int
+        let unit: String
+    }
+
+    /// Parses `date`, `time`, `datetime`, plus optional offsets such as
+    /// `date+7d`, `date-1mo`, `time+30m` or `datetime+2h`.
+    private static func parseDateToken(_ name: String) -> DateToken? {
+        if let kind = DynamicDateKind(rawValue: name) {
+            return DateToken(kind: kind, offset: 0, unit: "")
+        }
+        for kind in [DynamicDateKind.datetime, .date, .time] {
+            let prefix = kind.token
+            guard name.hasPrefix(prefix) else { continue }
+            var rest = name.dropFirst(prefix.count)
+            guard let sign = rest.first, sign == "+" || sign == "-" else { continue }
+            rest = rest.dropFirst()
+            let unit = String(rest.reversed().prefix { $0.isLetter }.reversed())
+            guard !unit.isEmpty else { continue }
+            let amountText = rest.dropLast(unit.count)
+            guard let amount = Int(amountText), amount > 0, amount <= 100_000 else { continue }
+            guard allowedUnits(for: kind).contains(unit) else { continue }
+            return DateToken(kind: kind, offset: sign == "-" ? -amount : amount, unit: unit)
+        }
+        return nil
+    }
+
+    private static func allowedUnits(for kind: DynamicDateKind) -> Set<String> {
+        switch kind {
+        case .date: return ["d", "w", "mo", "y"]
+        case .time: return ["h", "m", "s"]
+        case .datetime: return ["d", "w", "mo", "y", "h", "m", "s"]
+        }
+    }
+
+    private static func applyDateOffset(_ token: DateToken, to date: Date, calendar: Calendar) -> Date {
+        guard token.offset != 0 else { return date }
+        let component: Calendar.Component
+        switch token.unit {
+        case "d": component = .day
+        case "w": component = .weekOfYear
+        case "mo": component = .month
+        case "y": component = .year
+        case "h": component = .hour
+        case "m": component = .minute
+        case "s": component = .second
+        default: return date
+        }
+        return calendar.date(byAdding: component, value: token.offset, to: date) ?? date
     }
 
     private static func formatDecimal(_ value: Decimal) -> String? {

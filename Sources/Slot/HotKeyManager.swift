@@ -3,7 +3,13 @@ import ApplicationServices
 import CoreGraphics
 
 final class HotKeyManager {
+    enum ShortcutSource {
+        case panel
+        case capture
+    }
+
     private weak var model: AppModel?
+    private let source: ShortcutSource
     var onTrigger: (() -> Void)?
 
     private var eventTap: CFMachPort?
@@ -11,11 +17,26 @@ final class HotKeyManager {
     private var fallbackMonitor: Any?
     private var modifierComboActive = false
 
-    init(model: AppModel) {
+    init(model: AppModel, source: ShortcutSource = .panel) {
         self.model = model
+        self.source = source
+    }
+
+    private func activeShortcut(in model: AppModel) -> Shortcut? {
+        switch source {
+        case .panel: return model.settings.shortcut
+        case .capture:
+            guard let capture = model.settings.captureShortcut,
+                  capture != model.settings.shortcut else { return nil }
+            return capture
+        }
     }
 
     func installIfNeeded() {
+        guard let model, activeShortcut(in: model) != nil else {
+            removeFallbackMonitor()
+            return
+        }
         if eventTap == nil && AXIsProcessTrusted() {
             installEventTap()
         }
@@ -77,8 +98,8 @@ final class HotKeyManager {
     }
 
     private func handleNSEvent(_ event: NSEvent) {
-        guard let model, !model.isRecordingShortcut else { return }
-        let shortcut = model.settings.shortcut
+        guard let model, !model.isRecordingShortcut,
+              let shortcut = activeShortcut(in: model) else { return }
 
         switch event.type {
         case .flagsChanged:
@@ -112,13 +133,14 @@ final class HotKeyManager {
             return Unmanaged.passUnretained(event)
         }
 
-        guard let model else { return Unmanaged.passUnretained(event) }
+        guard let model, let shortcut = activeShortcut(in: model) else {
+            return Unmanaged.passUnretained(event)
+        }
         if model.isRecordingShortcut {
             modifierComboActive = false
             return Unmanaged.passUnretained(event)
         }
 
-        let shortcut = model.settings.shortcut
         switch type {
         case .flagsChanged:
             guard shortcut.keyCode == nil else { break }

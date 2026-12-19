@@ -11,6 +11,9 @@ enum PasteService {
     /// Time given to the target app to read the pasteboard after ⌘V before the
     /// previous clipboard contents are restored.
     static let clipboardRestoreDelay: TimeInterval = 0.55
+    /// Time given to the target app to process ⌘V before the optional cursor
+    /// move / follow-up key is sent.
+    static let postPasteDelay: TimeInterval = 0.08
 
     private struct PendingRestore {
         let items: [NSPasteboardItem]
@@ -23,7 +26,14 @@ enum PasteService {
     /// cannot touch the clipboard after a newer paste has started.
     private static var pasteGeneration = 0
 
-    static func paste(text: String, target: NSRunningApplication?, trusted: Bool, restoreClipboard: Bool) {
+    static func paste(
+        text: String,
+        target: NSRunningApplication?,
+        trusted: Bool,
+        restoreClipboard: Bool,
+        postAction: PostInsertAction = .none,
+        cursorUTF16Offset: Int? = nil
+    ) {
         let pasteboard = NSPasteboard.general
 
         guard trusted else {
@@ -63,6 +73,9 @@ enum PasteService {
         let ourChangeCount = pasteboard.changeCount
         pasteGeneration += 1
         let generation = pasteGeneration
+        let cursorOffsetFromEnd = cursorUTF16Offset.map {
+            max(0, text.utf16.count - min(max($0, 0), text.utf16.count))
+        } ?? 0
 
         target.activate(options: [.activateIgnoringOtherApps])
         waitForActivation(
@@ -72,7 +85,9 @@ enum PasteService {
             pasteboard: pasteboard,
             ourChangeCount: ourChangeCount,
             savedItems: savedItems,
-            restoreClipboard: restoreClipboard
+            restoreClipboard: restoreClipboard,
+            cursorOffsetFromEnd: cursorOffsetFromEnd,
+            postAction: postAction
         )
     }
 
@@ -88,7 +103,9 @@ enum PasteService {
         pasteboard: NSPasteboard,
         ourChangeCount: Int,
         savedItems: [NSPasteboardItem],
-        restoreClipboard: Bool
+        restoreClipboard: Bool,
+        cursorOffsetFromEnd: Int,
+        postAction: PostInsertAction
     ) {
         guard generation == pasteGeneration else { return }
 
@@ -98,7 +115,9 @@ enum PasteService {
                 pasteboard: pasteboard,
                 ourChangeCount: ourChangeCount,
                 savedItems: savedItems,
-                restoreClipboard: restoreClipboard
+                restoreClipboard: restoreClipboard,
+                cursorOffsetFromEnd: cursorOffsetFromEnd,
+                postAction: postAction
             )
             return
         }
@@ -119,7 +138,9 @@ enum PasteService {
                 pasteboard: pasteboard,
                 ourChangeCount: ourChangeCount,
                 savedItems: savedItems,
-                restoreClipboard: restoreClipboard
+                restoreClipboard: restoreClipboard,
+                cursorOffsetFromEnd: cursorOffsetFromEnd,
+                postAction: postAction
             )
         }
     }
@@ -129,7 +150,9 @@ enum PasteService {
         pasteboard: NSPasteboard,
         ourChangeCount: Int,
         savedItems: [NSPasteboardItem],
-        restoreClipboard: Bool
+        restoreClipboard: Bool,
+        cursorOffsetFromEnd: Int,
+        postAction: PostInsertAction
     ) {
         guard generation == pasteGeneration else { return }
 
@@ -142,6 +165,11 @@ enum PasteService {
         }
 
         postCommandV()
+        schedulePostPasteKeys(
+            generation: generation,
+            cursorOffsetFromEnd: cursorOffsetFromEnd,
+            postAction: postAction
+        )
         guard restoreClipboard else { return }
 
         pendingRestore = PendingRestore(items: savedItems, changeCount: ourChangeCount)
@@ -149,6 +177,39 @@ enum PasteService {
             guard generation == pasteGeneration else { return }
             pendingRestore = nil
             restorePasteboard(savedItems: savedItems, expectedChangeCount: ourChangeCount)
+        }
+    }
+
+    /// Moves the caret to the `{|}` marker and/or sends the slot's follow-up
+    /// key after the paste has had a moment to land in the target app.
+    private static func schedulePostPasteKeys(
+        generation: Int,
+        cursorOffsetFromEnd: Int,
+        postAction: PostInsertAction
+    ) {
+        guard cursorOffsetFromEnd > 0 || postAction != .none else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + postPasteDelay) {
+            guard generation == pasteGeneration else { return }
+            if cursorOffsetFromEnd > 0 {
+                // Left-arrow key code 123; repeated for each UTF-16 unit that
+                // follows the marker so the caret lands exactly on it.
+                postKey(virtualKey: 123, repeatCount: cursorOffsetFromEnd)
+            }
+            guard postAction != .none else { return }
+            let actionDelay = cursorOffsetFromEnd > 0 ? 0.05 : 0
+            DispatchQueue.main.asyncAfter(deadline: .now() + actionDelay) {
+                guard generation == pasteGeneration else { return }
+                switch postAction {
+                case .tab:
+                    postKey(virtualKey: 48)
+                case .returnKey:
+                    postKey(virtualKey: 36)
+                case .downArrow:
+                    postKey(virtualKey: 125)
+                case .none:
+                    break
+                }
+            }
         }
     }
 
@@ -203,6 +264,22 @@ enum PasteService {
         keyUp.flags = .maskCommand
         keyDown.post(tap: .cghidEventTap)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.015) {
+            keyUp.post(tap: .cghidEventTap)
+        }
+    }
+
+    private static func postKey(
+        virtualKey: CGKeyCode,
+        flags: CGEventFlags = [],
+        repeatCount: Int = 1
+    ) {
+        guard let source = CGEventSource(stateID: .hidSystemState) else { return }
+        for _ in 0..<max(1, repeatCount) {
+            guard let keyDown = CGEvent(keyboardEventSource: source, virtualKey: virtualKey, keyDown: true),
+                  let keyUp = CGEvent(keyboardEventSource: source, virtualKey: virtualKey, keyDown: false) else { continue }
+            keyDown.flags = flags
+            keyUp.flags = flags
+            keyDown.post(tap: .cghidEventTap)
             keyUp.post(tap: .cghidEventTap)
         }
     }

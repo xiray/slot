@@ -57,6 +57,25 @@ struct RGBA: Codable, Equatable {
     }
 }
 
+/// Optional key sent to the target app right after a slot's text is pasted.
+enum PostInsertAction: String, Codable, CaseIterable, Identifiable {
+    case none
+    case tab
+    case returnKey
+    case downArrow
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .none: return L("无")
+        case .tab: return "Tab"
+        case .returnKey: return "Return"
+        case .downArrow: return "↓"
+        }
+    }
+}
+
 struct SlotContent: Codable, Equatable {
     var icon: String
     var text: String
@@ -71,6 +90,9 @@ struct SlotContent: Codable, Equatable {
     /// Columns used when the folder is displayed. Rows are derived from the
     /// number of visible children. `nil` means the default 4 columns.
     var folderColumns: Int?
+    /// Key pressed in the target app right after pasting this slot's text.
+    /// Missing in older settings files and treated as `.none`.
+    var postInsert: PostInsertAction
 
     static let maxFolderCapacity = 16
     static let maxFolderColumns = 4
@@ -87,7 +109,8 @@ struct SlotContent: Codable, Equatable {
         label: String = "",
         folderItems: [SlotContent]? = nil,
         folderCapacity: Int? = nil,
-        folderColumns: Int? = nil
+        folderColumns: Int? = nil,
+        postInsert: PostInsertAction = .none
     ) {
         self.icon = icon
         self.text = text
@@ -95,10 +118,11 @@ struct SlotContent: Codable, Equatable {
         self.folderItems = folderItems
         self.folderCapacity = folderCapacity
         self.folderColumns = folderColumns
+        self.postInsert = postInsert
     }
 
     private enum CodingKeys: String, CodingKey {
-        case icon, text, label, folderItems, folderCapacity, folderColumns
+        case icon, text, label, folderItems, folderCapacity, folderColumns, postInsert
     }
 
     /// Custom decoding keeps settings written by versions before icon labels
@@ -111,6 +135,7 @@ struct SlotContent: Codable, Equatable {
         self.label = try container.decodeIfPresent(String.self, forKey: .label) ?? ""
         self.folderCapacity = try container.decodeIfPresent(Int.self, forKey: .folderCapacity)
         self.folderColumns = try container.decodeIfPresent(Int.self, forKey: .folderColumns)
+        self.postInsert = try container.decodeIfPresent(PostInsertAction.self, forKey: .postInsert) ?? .none
         if let items = try container.decodeIfPresent([SlotContent].self, forKey: .folderItems) {
             self.folderItems = Array(items.prefix(SlotContent.maxFolderCapacity)).map {
                 $0.normalized(remainingFolderLevels: SlotContent.maxFolderDepth - 1)
@@ -326,6 +351,12 @@ struct AppPreset: Codable, Identifiable, Equatable {
     }
 }
 
+/// Recently used slot inside one preset, stored most-recent-first.
+struct RecentSlot: Codable, Equatable {
+    var presetID: UUID
+    var path: [Int]
+}
+
 struct AppSettings: Codable {
     var shape: LayoutShape
     /// 1...4
@@ -346,9 +377,15 @@ struct AppSettings: Codable {
     /// Restore whatever was on the clipboard after an auto-paste so picking a
     /// slot does not leave its text behind on the clipboard. On by default.
     var restoreClipboard: Bool
+    /// Optional global shortcut that saves the selected text (or clipboard
+    /// text) into the current preset as a new slot.
+    var captureShortcut: Shortcut?
+    /// Most recently inserted slots, newest first. Entries that no longer
+    /// resolve to a usable slot are ignored by the panel.
+    var recentSlots: [RecentSlot]
 
     enum CodingKeys: String, CodingKey {
-        case shape, rectSize, circleCount, slotColor, highlightColor, textColor, panelScale, folderScale, language, shortcut, presets, restoreClipboard
+        case shape, rectSize, circleCount, slotColor, highlightColor, textColor, panelScale, folderScale, language, shortcut, presets, restoreClipboard, captureShortcut, recentSlots
     }
 
     init() {
@@ -364,6 +401,8 @@ struct AppSettings: Codable {
         self.shortcut = .defaultShortcut
         self.presets = [AppSettings.defaultGlobalPreset(language: AppLanguage.systemDefault)]
         self.restoreClipboard = true
+        self.captureShortcut = nil
+        self.recentSlots = []
     }
 
     init(from decoder: Decoder) throws {
@@ -383,6 +422,8 @@ struct AppSettings: Codable {
         self.presets = try container.decodeIfPresent([AppPreset].self, forKey: .presets)
             ?? [AppSettings.defaultGlobalPreset(language: self.language)]
         self.restoreClipboard = try container.decodeIfPresent(Bool.self, forKey: .restoreClipboard) ?? true
+        self.captureShortcut = try container.decodeIfPresent(Shortcut.self, forKey: .captureShortcut)
+        self.recentSlots = try container.decodeIfPresent([RecentSlot].self, forKey: .recentSlots) ?? []
     }
 
     static let defaultSlotColor = RGBA(hex: 0xF4F4F6, alpha: 0.96)
