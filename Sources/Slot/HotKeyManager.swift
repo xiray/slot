@@ -132,6 +132,10 @@ final class HotKeyManager {
             }
             return Unmanaged.passUnretained(event)
         }
+        // Never react to keys Slot itself posted for a key action.
+        if event.getIntegerValueField(.eventSourceUserData) == KeyActionService.syntheticEventTag {
+            return Unmanaged.passUnretained(event)
+        }
 
         guard let model, let shortcut = activeShortcut(in: model) else {
             return Unmanaged.passUnretained(event)

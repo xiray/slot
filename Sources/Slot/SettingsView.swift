@@ -980,6 +980,7 @@ struct PresetEditorView: View {
     @State private var selectedSubfolderItem: Int?
     @StateObject private var textEditorController = SlotTextEditorController()
     @StateObject private var slotShortcutRecorder = ShortcutRecorder()
+    @StateObject private var actionRecorder = ShortcutRecorder()
     @State private var dynamicSheet: DynamicSheet?
 
     /// Global settings with this preset's layout / color / size overrides.
@@ -1220,6 +1221,7 @@ struct PresetEditorView: View {
         }
         .onDisappear {
             slotShortcutRecorder.cancel()
+            actionRecorder.cancel()
         }
         .alert(L("删除应用预设？"), isPresented: $showDeleteConfirm) {
             Button(L("取消"), role: .cancel) {}
@@ -1725,6 +1727,25 @@ struct PresetEditorView: View {
             } else {
                 Divider()
 
+                HStack(spacing: 10) {
+                    Text(L("格子类型"))
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Picker("", selection: isActionBinding) {
+                        Text(L("填入文字")).tag(false)
+                        Text(L("按键动作")).tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .frame(width: 180)
+                }
+
+                if slot.isAction {
+                    actionEditor
+                    Divider()
+                    actionShortcutSection
+                } else {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 8) {
                         Text(L("填入的文字"))
@@ -1897,6 +1918,7 @@ struct PresetEditorView: View {
                         .font(.system(size: 11))
                     }
                 }
+                }
             }
         }
         .padding(18)
@@ -1909,6 +1931,206 @@ struct PresetEditorView: View {
             RoundedRectangle(cornerRadius: 16, style: .continuous)
                 .stroke(Color.primary.opacity(0.06), lineWidth: 1)
         )
+    }
+
+    private var isActionBinding: Binding<Bool> {
+        Binding(
+            get: { readSlot().isAction },
+            set: { newValue in
+                var updated = readSlot()
+                guard updated.isAction != newValue else { return }
+                actionRecorder.cancel()
+                model.recordPresetUndo()
+                if newValue {
+                    if updated.action == nil {
+                        updated.action = KeyAction(steps: [])
+                    }
+                } else {
+                    updated.action = nil
+                }
+                writeSlot(updated)
+            }
+        )
+    }
+
+    private var actionSteps: [Shortcut] {
+        readSlot().action?.steps ?? []
+    }
+
+    private var actionEditor: some View {
+        let steps = actionSteps
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Text(L("按键序列"))
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                Spacer()
+                if actionRecorder.isRecording {
+                    HStack(spacing: 5) {
+                        ProgressView()
+                            .controlSize(.small)
+                        Text(L("正在录制"))
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(Color.accentColor)
+                    }
+                    Button(L("取消录制")) {
+                        actionRecorder.cancel()
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                } else {
+                    Button(L("添加一步")) {
+                        startRecordingActionStep()
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(steps.count >= 8)
+                }
+            }
+            if steps.isEmpty {
+                Text(L("还没有按键步骤。点击「添加一步」并按下组合键，例如 ⌘/ 或 ⇧⌥F。"))
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                VStack(spacing: 6) {
+                    ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
+                        HStack(spacing: 8) {
+                            Text(Lf("第 %d 步", index + 1))
+                                .font(.system(size: 10))
+                                .foregroundStyle(.secondary)
+                                .frame(width: 44, alignment: .leading)
+                            ShortcutKeycaps(shortcut: step, fontSize: 13)
+                            Spacer(minLength: 0)
+                            if !actionRecorder.isRecording {
+                                Button(L("删除")) {
+                                    removeActionStep(at: index)
+                                }
+                                .buttonStyle(.borderless)
+                                .font(.system(size: 10))
+                                .foregroundStyle(.secondary)
+                            }
+                        }
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 5)
+                        .background(
+                            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                .fill(Color.primary.opacity(0.035))
+                        )
+                    }
+                }
+            }
+            if let hint = actionRecorder.hint {
+                Text(hint)
+                    .font(.system(size: 10))
+                    .foregroundStyle(.orange)
+            }
+            Text(L("选中该格子或按下它的填入快捷键时，会依次向当前应用发送这些按键。例如 ⌘/ 切换注释、⇧⌥F 格式化文档；多步用于 ⌘K → ⌘C 这类组合命令。"))
+                .font(.system(size: 10))
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var actionShortcutSection: some View {
+        let shortcut = readSlot().shortcut
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                Text(L("填入快捷键"))
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                Spacer()
+                if slotShortcutRecorder.isRecording {
+                    HStack(spacing: 5) {
+                        ProgressView()
+                            .controlSize(.small)
+                        Text(L("正在录制"))
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(Color.accentColor)
+                    }
+                }
+            }
+            HStack(spacing: 10) {
+                if let shortcut {
+                    ShortcutKeycaps(shortcut: shortcut, fontSize: 13)
+                } else {
+                    Text(L("未设置"))
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                if slotShortcutRecorder.isRecording {
+                    Button(L("取消录制")) {
+                        slotShortcutRecorder.cancel()
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                } else {
+                    Button(L("录制快捷键")) {
+                        startRecordingSlotShortcut()
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                }
+                if shortcut != nil {
+                    Button(L("清除")) {
+                        slotShortcutRecorder.cancel()
+                        var updated = readSlot()
+                        guard updated.shortcut != nil else { return }
+                        model.recordPresetUndo()
+                        updated.shortcut = nil
+                        writeSlot(updated)
+                    }
+                    .buttonStyle(.borderless)
+                    .font(.system(size: 11))
+                }
+            }
+            if slotShortcutRecorder.isRecording {
+                Text(L("请按下新的组合键…按 Esc 取消。"))
+                    .font(.system(size: 10))
+                    .foregroundStyle(Color.accentColor)
+            } else {
+                Text(L("按下后直接向当前应用发送此格子的按键动作，无需打开面板。需要包含一个普通按键（功能键除外时需带 ⌘ / ⌃ / ⌥ 之一）。"))
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if let hint = slotShortcutRecorder.hint {
+                Text(hint)
+                    .font(.system(size: 10))
+                    .foregroundStyle(.orange)
+            }
+        }
+    }
+
+    private func startRecordingActionStep() {
+        slotShortcutRecorder.cancel()
+        actionRecorder.start(model: model) { shortcut in
+            guard shortcut.keyCode != nil else {
+                actionRecorder.hint = L("按键步骤需要包含一个普通按键")
+                return
+            }
+            addActionStep(shortcut)
+        }
+    }
+
+    private func addActionStep(_ shortcut: Shortcut) {
+        var updated = readSlot()
+        var action = updated.action ?? KeyAction(steps: [])
+        guard action.steps.count < 8 else { return }
+        model.recordPresetUndo()
+        action.steps.append(shortcut)
+        updated.action = action
+        writeSlot(updated)
+    }
+
+    private func removeActionStep(at index: Int) {
+        var updated = readSlot()
+        guard var action = updated.action, action.steps.indices.contains(index) else { return }
+        model.recordPresetUndo()
+        action.steps.remove(at: index)
+        updated.action = action
+        writeSlot(updated)
     }
 
     private func convertToFolder() {
@@ -1941,6 +2163,7 @@ struct PresetEditorView: View {
     }
 
     private func startRecordingSlotShortcut() {
+        actionRecorder.cancel()
         slotShortcutRecorder.start(model: model) { newShortcut in
             guard newShortcut.keyCode != nil else {
                 slotShortcutRecorder.hint = L("格子快捷键需要包含一个普通按键")

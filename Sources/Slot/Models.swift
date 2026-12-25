@@ -76,6 +76,19 @@ enum PostInsertAction: String, Codable, CaseIterable, Identifiable {
     }
 }
 
+/// A macro-like key action: one or more key chords sent to the target app.
+/// Each step reuses `Shortcut`; steps with a `nil` keyCode are ignored when
+/// sending.
+struct KeyAction: Codable, Equatable {
+    var steps: [Shortcut]
+
+    var isEmpty: Bool { steps.isEmpty }
+
+    var displayString: String {
+        steps.map(\.displayString).joined(separator: " → ")
+    }
+}
+
 struct SlotContent: Codable, Equatable {
     var icon: String
     var text: String
@@ -96,6 +109,9 @@ struct SlotContent: Codable, Equatable {
     /// Optional global shortcut that inserts this slot directly, without
     /// opening the panel. Missing in older settings files.
     var shortcut: Shortcut?
+    /// Non-nil marks this slot as a key action instead of text. An empty
+    /// `steps` list is allowed while the user is still recording.
+    var action: KeyAction?
 
     static let maxFolderCapacity = 16
     static let maxFolderColumns = 4
@@ -114,7 +130,8 @@ struct SlotContent: Codable, Equatable {
         folderCapacity: Int? = nil,
         folderColumns: Int? = nil,
         postInsert: PostInsertAction = .none,
-        shortcut: Shortcut? = nil
+        shortcut: Shortcut? = nil,
+        action: KeyAction? = nil
     ) {
         self.icon = icon
         self.text = text
@@ -124,10 +141,11 @@ struct SlotContent: Codable, Equatable {
         self.folderColumns = folderColumns
         self.postInsert = postInsert
         self.shortcut = shortcut
+        self.action = action
     }
 
     private enum CodingKeys: String, CodingKey {
-        case icon, text, label, folderItems, folderCapacity, folderColumns, postInsert, shortcut
+        case icon, text, label, folderItems, folderCapacity, folderColumns, postInsert, shortcut, action
     }
 
     /// Custom decoding keeps settings written by versions before icon labels
@@ -142,6 +160,7 @@ struct SlotContent: Codable, Equatable {
         self.folderColumns = try container.decodeIfPresent(Int.self, forKey: .folderColumns)
         self.postInsert = try container.decodeIfPresent(PostInsertAction.self, forKey: .postInsert) ?? .none
         self.shortcut = try container.decodeIfPresent(Shortcut.self, forKey: .shortcut)
+        self.action = try container.decodeIfPresent(KeyAction.self, forKey: .action)
         if let items = try container.decodeIfPresent([SlotContent].self, forKey: .folderItems) {
             self.folderItems = Array(items.prefix(SlotContent.maxFolderCapacity)).map {
                 $0.normalized(remainingFolderLevels: SlotContent.maxFolderDepth - 1)
@@ -167,6 +186,9 @@ struct SlotContent: Codable, Equatable {
 
     var isFolder: Bool { folderItems != nil }
 
+    /// True when the slot sends a key sequence instead of inserting text.
+    var isAction: Bool { action != nil }
+
     var effectiveFolderCapacity: Int {
         min(max(folderCapacity ?? Self.defaultFolderCapacity, 1), Self.maxFolderCapacity)
     }
@@ -181,6 +203,7 @@ struct SlotContent: Codable, Equatable {
     /// root preset while its unused children are hidden.
     var isConfigured: Bool {
         if isFolder { return true }
+        if isAction { return true }
         if !trimmedLabel.isEmpty || !trimmedText.isEmpty { return true }
         let value = trimmedIcon
         return !value.isEmpty && value != "square.dashed" && value != "circle.fill"

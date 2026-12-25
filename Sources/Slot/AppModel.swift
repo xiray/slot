@@ -359,6 +359,9 @@ final class AppModel: ObservableObject {
             // reaches the app underneath (e.g. VS Code's own ⌘/ toggle).
             guard let preset = settings.presets.first(where: { $0.id == item.presetID }),
                   let slot = preset.content(at: item.path) else { return false }
+            if slot.isAction {
+                return !(slot.action?.steps.isEmpty ?? true)
+            }
             return !slot.trimmedText.isEmpty
         }
     }

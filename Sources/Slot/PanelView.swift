@@ -243,7 +243,9 @@ struct PanelSlotView: View {
         if content.isFolder {
             return title.isEmpty ? L("文件夹") : title
         }
-        return title.isEmpty ? content.trimmedText : title
+        if !title.isEmpty { return title }
+        if content.isAction { return content.action?.displayString ?? "" }
+        return content.trimmedText
     }
 }
 

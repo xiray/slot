@@ -1156,4 +1156,95 @@ final class SlotModelTests: XCTestCase {
         XCTAssertEqual(model.effectiveSettings.panelScale, 1.25)
         XCTAssertEqual(LayoutEngine.geometry(for: model.effectiveSettings).slotCount, 16)
     }
+
+    func testKeyActionCodingMatchingAndSearch() throws {
+        let legacy = try JSONDecoder().decode(
+            SlotContent.self,
+            from: Data(#"{"icon":"list.bullet","label":"切换注释"}"#.utf8)
+        )
+        XCTAssertNil(legacy.action)
+        XCTAssertFalse(legacy.isAction)
+
+        let commandSlash = Shortcut(keyCode: 44, modifiers: CGEventFlags.maskCommand.rawValue, keyLabel: "/")
+        let chordK = Shortcut(keyCode: 40, modifiers: CGEventFlags.maskCommand.rawValue, keyLabel: "K")
+        let chordC = Shortcut(keyCode: 8, modifiers: CGEventFlags.maskCommand.rawValue, keyLabel: "C")
+
+        var toggleComment = SlotContent(icon: "switch.2", text: "", label: "切换注释")
+        toggleComment.action = KeyAction(steps: [commandSlash])
+        toggleComment.shortcut = Shortcut(
+            keyCode: 33,
+            modifiers: CGEventFlags.maskCommand.rawValue | CGEventFlags.maskShift.rawValue,
+            keyLabel: "["
+        )
+        XCTAssertTrue(toggleComment.isAction)
+        XCTAssertTrue(toggleComment.isConfigured)
+        XCTAssertEqual(toggleComment.action?.displayString, "⌘/")
+
+        let decoded = try JSONDecoder().decode(SlotContent.self, from: try JSONEncoder().encode(toggleComment))
+        XCTAssertEqual(decoded.action, KeyAction(steps: [commandSlash]))
+        XCTAssertEqual(decoded.shortcut, toggleComment.shortcut)
+
+        var chordAction = SlotContent(icon: "list.bullet", text: "", label: "组合命令")
+        chordAction.action = KeyAction(steps: [chordK, chordC])
+        chordAction.shortcut = Shortcut(
+            keyCode: 30,
+            modifiers: CGEventFlags.maskCommand.rawValue | CGEventFlags.maskAlternate.rawValue,
+            keyLabel: "]"
+        )
+        XCTAssertEqual(chordAction.action?.displayString, "⌘K → ⌘C")
+
+        var emptyAction = SlotContent(icon: "square.dashed", text: "", label: "未录制")
+        emptyAction.action = KeyAction(steps: [])
+        emptyAction.shortcut = Shortcut(
+            keyCode: 21,
+            modifiers: CGEventFlags.maskCommand.rawValue | CGEventFlags.maskShift.rawValue,
+            keyLabel: "4"
+        )
+        XCTAssertTrue(emptyAction.isAction)
+        XCTAssertTrue(emptyAction.isConfigured)
+
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("slot-key-action-test-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let model = AppModel(storeURL: url)
+        var preset = model.globalPreset
+        preset.slots[0] = toggleComment
+        preset.slots[1] = chordAction
+        preset.slots[2] = emptyAction
+        let globalIndex = try XCTUnwrap(model.settings.presets.firstIndex(where: { $0.isGlobal }))
+        model.settings.presets[globalIndex] = preset
+
+        // Action slots consume their slot shortcut and are dispatched by path.
+        XCTAssertEqual(
+            model.matchDirectSlotShortcut(
+                keyCode: 33,
+                modifiers: CGEventFlags.maskCommand.rawValue | CGEventFlags.maskShift.rawValue
+            )?.path,
+            [0]
+        )
+        XCTAssertEqual(
+            model.matchDirectSlotShortcut(
+                keyCode: 30,
+                modifiers: CGEventFlags.maskCommand.rawValue | CGEventFlags.maskAlternate.rawValue
+            )?.path,
+            [1]
+        )
+        // An action with no steps yet must not swallow the shortcut.
+        XCTAssertNil(
+            model.matchDirectSlotShortcut(
+                keyCode: 21,
+                modifiers: CGEventFlags.maskCommand.rawValue | CGEventFlags.maskShift.rawValue
+            )
+        )
+
+        // Search shows action slots by label and by their key sequence.
+        let searchPreset = AppPreset(name: "Actions", slots: [
+            toggleComment,
+            SlotContent(icon: "star.fill", text: "hello")
+        ])
+        let entries = SlotSearch.entries(in: searchPreset)
+        XCTAssertEqual(entries.map(\.title), ["切换注释", "hello"])
+        XCTAssertTrue(entries[0].detail.contains("⌘/"))
+        XCTAssertEqual(SlotSearch.filter(entries, query: "切换").map(\.path), [[0]])
+    }
 }

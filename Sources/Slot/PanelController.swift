@@ -457,8 +457,7 @@ final class PanelController: NSObject {
             enterFolder(index: index, focusFirstItem: true)
             return
         }
-        recordUse(path: [index])
-        insertText(preset.slots[index].text, postAction: preset.slots[index].postInsert)
+        activateLeaf(preset.slots[index], path: [index])
     }
 
     private func activateFolderItem(folderIndex: Int, itemIndex: Int) {
@@ -474,8 +473,7 @@ final class PanelController: NSObject {
             enterSubfolder(folderIndex: folderIndex, itemIndex: itemIndex, focusFirstItem: true)
             return
         }
-        recordUse(path: [folderIndex, itemIndex])
-        insertText(item.text, postAction: item.postInsert)
+        activateLeaf(item, path: [folderIndex, itemIndex])
     }
 
     private func activateSubfolderItem(folderIndex: Int, itemIndex: Int, targetItemIndex: Int) {
@@ -485,8 +483,7 @@ final class PanelController: NSObject {
               let subfolder = folder.folderItems?[safe: itemIndex], subfolder.isFolder,
               let item = subfolder.folderItems?[safe: targetItemIndex],
               item.isConfigured, !item.isFolder else { return }
-        recordUse(path: [folderIndex, itemIndex, targetItemIndex])
-        insertText(item.text, postAction: item.postInsert)
+        activateLeaf(item, path: [folderIndex, itemIndex, targetItemIndex])
     }
 
     private func recordUse(path: [Int]) {
@@ -494,12 +491,52 @@ final class PanelController: NSObject {
         model.recordRecentUse(presetID: presetID, path: path)
     }
 
+    /// Shared activation for any leaf slot (root or folder child), whether it
+    /// inserts text or sends a key action.
+    private func activateLeaf(_ slot: SlotContent, path: [Int]) {
+        recordUse(path: path)
+        if slot.isAction {
+            performAction(slot.action ?? KeyAction(steps: []))
+        } else {
+            insertText(slot.text, postAction: slot.postInsert)
+        }
+    }
+
+    private func performAction(_ action: KeyAction) {
+        guard !action.steps.isEmpty else {
+            Toast.shared.show(L("这个格子还没有设置按键步骤"))
+            return
+        }
+        let target = previousApp
+        hide { [weak self] in
+            guard let self else { return }
+            self.model.refreshPermissions()
+            KeyActionService.send(
+                action,
+                target: target,
+                trusted: self.model.accessibilityTrusted
+            )
+        }
+    }
+
     /// Called by the per-slot shortcut manager: inserts the slot straight into
     /// the frontmost app without showing the panel.
     func insertDirect(presetID: UUID, path: [Int]) {
         guard let preset = model.settings.presets.first(where: { $0.id == presetID }),
-              let slot = preset.content(at: path), !slot.isFolder, slot.isConfigured,
-              !slot.trimmedText.isEmpty else { return }
+              let slot = preset.content(at: path), !slot.isFolder, slot.isConfigured else { return }
+        if slot.isAction {
+            guard let action = slot.action, !action.steps.isEmpty else { return }
+            if isShown { hide() }
+            let target = currentTargetApp()
+            previousApp = target
+            model.activePreset = preset
+            panelBundleID = target?.bundleIdentifier
+            model.recordRecentUse(presetID: presetID, path: path)
+            model.refreshPermissions()
+            KeyActionService.sendDirect(action, trusted: model.accessibilityTrusted)
+            return
+        }
+        guard !slot.trimmedText.isEmpty else { return }
         if isShown { hide() }
         model.activePreset = preset
         let target = currentTargetApp()
@@ -634,8 +671,7 @@ final class PanelController: NSObject {
     private func pickSearchResult(path: [Int]) {
         let preset = model.activePreset ?? model.globalPreset
         guard let slot = preset.content(at: path), !slot.isFolder, slot.isConfigured else { return }
-        recordUse(path: path)
-        insertText(slot.text, postAction: slot.postInsert)
+        activateLeaf(slot, path: path)
     }
 
     // MARK: - Preset switching & edit request

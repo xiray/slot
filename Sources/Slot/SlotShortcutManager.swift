@@ -52,6 +52,11 @@ final class SlotShortcutManager {
             }
             return Unmanaged.passUnretained(event)
         }
+        // Ignore synthetic events posted by KeyActionService so a key action
+        // can never re-trigger another slot shortcut.
+        guard event.getIntegerValueField(.eventSourceUserData) != KeyActionService.syntheticEventTag else {
+            return Unmanaged.passUnretained(event)
+        }
 
         guard type == .keyDown, let model, !model.isRecordingShortcut else {
             return Unmanaged.passUnretained(event)

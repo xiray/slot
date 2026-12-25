@@ -8,7 +8,7 @@
 
 Slot is a small macOS menu bar utility: press a global shortcut to open a floating panel, pick a slot with the mouse or keyboard, and the saved text is inserted into the app you were using. It supports per-app presets, a searchable icon library, custom captions on icons, and folders (nested up to two levels) that expand on hover or when reached with the arrow keys.
 
-> Current version: **v1.7.2**. See [GitHub Releases](https://github.com/xiray/slot/releases) for downloads and full release notes.
+> Current version: **v1.7.3**. See [GitHub Releases](https://github.com/xiray/slot/releases) for downloads and full release notes.
 
 ![Slot demo: app-specific presets, a folder template, and dynamic placeholders resolved at insert time](usage.gif)
 
@@ -16,6 +16,7 @@ Slot is a small macOS menu bar utility: press a global shortcut to open a floati
 
 ## Contents
 
+- [What's new in v1.7.3](#whats-new-in-v173)
 - [What's fixed in v1.7.2](#whats-fixed-in-v172)
 - [What's new in v1.7.1](#whats-new-in-v171)
 - [What's new in v1.7.0](#whats-new-in-v170)
@@ -36,6 +37,13 @@ Slot is a small macOS menu bar utility: press a global shortcut to open a floati
 - [Build from source](#build-from-source)
 - [Releasing](#releasing)
 - [Project structure](#project-structure)
+
+## What's new in v1.7.3
+
+- **Key action slots**: every non-folder slot can now be either **Insert Text** or **Key Action**; a key action sends a sequence of keys to the current app instead of inserting text
+- **Single steps and multi-step sequences**: record a single chord (such as `⌘/` to toggle comments or `⇧⌥F` to format the document) and add further steps for chord commands such as `⌘K` → `⌘C`, up to 8 steps
+- **Several triggers**: choosing a key action slot in the panel, picking it from search, or pressing its **Insert Shortcut** sends the sequence to the current app; no panel stays open and the clipboard is untouched
+- **Safe dispatch**: keys posted by Slot are tagged and ignored by Slot's own event taps, so they can never re-trigger a global shortcut; Accessibility permission is required
 
 ## What's fixed in v1.7.2
 
@@ -160,6 +168,7 @@ Slot is a small macOS menu bar utility: press a global shortcut to open a floati
 - **Clipboard protection**: after an automatic paste, the previous clipboard is restored by default so the inserted text is not left behind; can be turned off in **Permissions & Help → Clipboard**
 - **Reliable auto-paste**: after the panel closes, Slot waits until the target app is actually frontmost before sending the paste instead of using a fixed delay. If the target does not respond or the clipboard is changed by something else while waiting, Slot reports it and inserts nothing
 - **Per-slot insert shortcuts**: record a dedicated global shortcut (such as `⌘⇧[`) for any regular slot in the preset editor; pressing it inserts that slot's text into the current app without opening the panel first
+- **Key action slots**: a slot can switch between **Insert Text** and **Key Action**; key actions send a single chord or a multi-step sequence (such as `⌘/`, `⇧⌥F`, or `⌘K` → `⌘C`) to the current app, which makes them a good fit for editor commands such as VS Code's
 - **Per-preset slot count, colors, and size**: in **Appearance & Layout**, use the **Apply To** picker to target Global Defaults or any preset and configure its layout, slot count, colors, and panel size; unchanged items keep following the global defaults
 - **Launch at Login**: enable it in **Permissions & Help** to start Slot in the background when you log in to macOS. This is system login-item state and is not included in settings backups
 - **Settings export / import**: export the language, layout, colors, shortcut, all presets (including captions and folders), and clipboard setting to a JSON file, or restore from one
@@ -420,6 +429,25 @@ Notes:
 - What gets inserted is the slot's **Text to insert**, not its icon caption. If a slot only has an icon / caption and a shortcut but no **Text to insert**, pressing the shortcut does not trigger a Slot insert and shows no toast: the key passes straight through to the current app (for example VS Code's own `⌘/` keeps working). Add text to the slot and the shortcut inserts it directly; the **Insert Shortcut** area in the editor shows an orange note for this case.
 - Insert shortcuts need Accessibility permission; if the target slot was deleted or its text is empty, pressing the shortcut changes nothing in the current app.
 
+### Key actions (send keys to the current app)
+
+A key action slot does not insert text; it presses a sequence of keys for you, such as `⌘/` to toggle comments, `⇧⌥F` to format the document, or a multi-step chord command like `⌘K` → `⌘C`.
+
+Setting one up:
+
+- Select any regular slot or folder child in **Presets & Slots** (folders themselves are not supported) and choose **Key Action** under **Slot Type** at the top of the editor. The **Text to insert** area becomes **Key Sequence**.
+- Click **Add Step** and press a shortcut to record one step; repeat **Add Step** for further steps, up to 8. **Delete** next to a step removes it; press `Esc` while recording to cancel.
+- The icon and caption are still editable and identify the action in the panel. The **Insert Shortcut** below binds a trigger shortcut to this action; it is independent from the keys the action sends. For example, you can use `⌥⌘1` to trigger the `⌘/` “toggle comment” action.
+- Switching back to **Insert Text** keeps the previous text; recorded action steps are also kept when toggling, so you can switch back and forth freely.
+
+How it runs:
+
+- Clicking, pressing `Space` / `Return`, using a number key, or picking the slot from search closes the panel, waits for the target app to become frontmost, and then sends the key steps in order.
+- Pressing the slot's **Insert Shortcut** sends the steps straight to the current app without opening the panel.
+- Sending a key sequence never touches the clipboard. Steps are spaced slightly (about 20 ms key-down and 60 ms between steps) so editors reliably recognize chord commands.
+- Keys posted by Slot carry an internal tag, so Slot's own global shortcuts ignore them and no dispatch loop can form.
+- Accessibility permission is required; selecting a key action with no steps yet shows “This slot has no key steps yet”.
+
 ### One-key save of selected text / clipboard
 
 - The **Save Selected Text** card in **Shortcut** records a second global shortcut (optional; unset by default). It must differ from the open-panel shortcut.
@@ -573,7 +601,7 @@ Run the automated tests:
 swift test
 ```
 
-They cover old-settings compatibility, caption/folder encoding and decoding, two-level folder preservation and cleanup beyond two levels, folder capacity/columns and configured-child detection, compact wrapping after placeholders are hidden, empty folders, root/child/grandchild drag reordering and cross-level swaps, second-level card anchoring, compacting, preset undo/redo and undo of adding/deleting presets, date/time formats and offsets, the calculator, the cursor marker, clipboard/random/UUID placeholders, coding compatibility of the after-insert action, recents, quick capture, pinning/removing recents, pinyin full-spelling/initials search, multiple presets per app and their cycle order, slot insert shortcut coding and match priority, preset appearance overrides / fallback for untouched fields / range clamping, search entry flattening and matching, folder-size independence, all four anchored expansion directions and screen bounds, root/card positions inside the expanded window, and the validity and uniqueness of the built-in SF Symbol library.
+They cover old-settings compatibility, caption/folder encoding and decoding, two-level folder preservation and cleanup beyond two levels, folder capacity/columns and configured-child detection, compact wrapping after placeholders are hidden, empty folders, root/child/grandchild drag reordering and cross-level swaps, second-level card anchoring, compacting, preset undo/redo and undo of adding/deleting presets, date/time formats and offsets, the calculator, the cursor marker, clipboard/random/UUID placeholders, coding compatibility of the after-insert action, key action coding / matching and search, recents, quick capture, pinning/removing recents, pinyin full-spelling/initials search, multiple presets per app and their cycle order, slot insert shortcut coding and match priority, preset appearance overrides / fallback for untouched fields / range clamping, search entry flattening and matching, folder-size independence, all four anchored expansion directions and screen bounds, root/card positions inside the expanded window, and the validity and uniqueness of the built-in SF Symbol library.
 
 ## Releasing
 

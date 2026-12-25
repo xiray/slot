@@ -48,7 +48,9 @@ enum SlotSearch {
     }
 
     private static func entry(for slot: SlotContent, path: [Int], location: String) -> SlotSearchEntry {
-        let text = slot.trimmedText.replacingOccurrences(of: "\n", with: " ")
+        let text = slot.isAction
+            ? (slot.action?.displayString ?? "")
+            : slot.trimmedText.replacingOccurrences(of: "\n", with: " ")
         let title: String
         if !slot.trimmedLabel.isEmpty {
             title = slot.trimmedLabel
