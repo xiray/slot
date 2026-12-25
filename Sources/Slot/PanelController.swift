@@ -120,7 +120,7 @@ final class PanelController: NSObject {
         }
         model.activePreset = preset
 
-        let geometry = LayoutEngine.geometry(for: model.settings)
+        let geometry = LayoutEngine.geometry(for: model.effectiveSettings)
         model.selectedIndex = geometry.defaultSelectedIndex()
         model.expandedFolderIndex = nil
         model.selectedFolderItemIndex = nil
@@ -336,7 +336,7 @@ final class PanelController: NSObject {
         let preset = model.activePreset ?? model.globalPreset
         guard preset.slots.indices.contains(index) else { return }
         let isFolder = preset.slots[index].isFolder
-        let geometry = LayoutEngine.geometry(for: model.settings)
+        let geometry = LayoutEngine.geometry(for: model.effectiveSettings)
         guard geometry.centers.indices.contains(index) else { return }
 
         let previousIndex = model.selectedIndex
@@ -445,7 +445,7 @@ final class PanelController: NSObject {
     /// Activating a top-level folder opens it; an ordinary slot inserts text.
     private func activate(index: Int) {
         guard isShown else { return }
-        let geometry = LayoutEngine.geometry(for: model.settings)
+        let geometry = LayoutEngine.geometry(for: model.effectiveSettings)
         guard geometry.centers.indices.contains(index) else { return }
         let preset = model.activePreset ?? model.globalPreset
         guard index < preset.slots.count else { return }
@@ -651,13 +651,23 @@ final class PanelController: NSObject {
 
     private func applyPreset(_ preset: AppPreset) {
         model.activePreset = preset
-        let geometry = LayoutEngine.geometry(for: model.settings)
+        let geometry = LayoutEngine.geometry(for: model.effectiveSettings)
         model.selectedIndex = geometry.defaultSelectedIndex()
         model.expandedFolderIndex = nil
         model.selectedFolderItemIndex = nil
         model.expandedSubfolderItemIndex = nil
         model.selectedSubfolderItemIndex = nil
         hoverSuppressionLocation = nil
+        // The preset may use a different grid size, so keep the panel centered
+        // where it was and let the folder presentation grow from there.
+        let rootSize = PanelMetrics.windowSize(for: geometry)
+        baseOrigin = NSPoint(
+            x: round(panelVisibleFrame.midX - rootSize.width / 2),
+            y: round(panelVisibleFrame.midY - rootSize.height / 2)
+        )
+        model.panelRootOrigin = .zero
+        model.folderPopupOrigin = .zero
+        model.subfolderPopupOrigin = .zero
         updateWindowFrame()
         Toast.shared.show(preset.localizedName, duration: 1.0)
     }
@@ -699,7 +709,7 @@ final class PanelController: NSObject {
     }
 
     private func moveRootSelection(angleDegrees: Double) {
-        let geometry = LayoutEngine.geometry(for: model.settings)
+        let geometry = LayoutEngine.geometry(for: model.effectiveSettings)
         guard !geometry.centers.isEmpty else { return }
         guard geometry.centers.count > 1 else {
             applyRootSelection(0, resetFolderItemOnSameFolder: false, preserveExpandedFolder: false)
@@ -729,7 +739,7 @@ final class PanelController: NSObject {
               let folder = preset.slots[safe: folderIndex], folder.isFolder else { return }
         let visibleIndices = folder.visibleFolderIndices
         guard !visibleIndices.isEmpty,
-              let geometry = LayoutEngine.folderVisibleGeometry(for: folder, settings: model.settings) else { return }
+              let geometry = LayoutEngine.folderVisibleGeometry(for: folder, settings: model.effectiveSettings) else { return }
         let currentItem = model.selectedFolderItemIndex ?? visibleIndices[0]
         guard let current = visibleIndices.firstIndex(of: currentItem) else {
             model.selectedFolderItemIndex = visibleIndices[0]
@@ -778,7 +788,7 @@ final class PanelController: NSObject {
               let subfolder = folder.folderItems?[safe: itemIndex], subfolder.isFolder else { return }
         let visibleIndices = subfolder.visibleFolderIndices
         guard !visibleIndices.isEmpty,
-              let geometry = LayoutEngine.folderVisibleGeometry(for: subfolder, settings: model.settings) else { return }
+              let geometry = LayoutEngine.folderVisibleGeometry(for: subfolder, settings: model.effectiveSettings) else { return }
         let currentItem = model.selectedSubfolderItemIndex ?? visibleIndices[0]
         guard let current = visibleIndices.firstIndex(of: currentItem) else {
             model.selectedSubfolderItemIndex = visibleIndices[0]
@@ -894,7 +904,7 @@ final class PanelController: NSObject {
             guard modifiersAllowed else { return false }
             if let key = Self.digitKey(for: event.keyCode) {
                 guard model.selectedFolderItemIndex == nil else { return false }
-                let geometry = LayoutEngine.geometry(for: model.settings)
+                let geometry = LayoutEngine.geometry(for: model.effectiveSettings)
                 if let index = geometry.numberKeys.firstIndex(where: { $0 == key }) {
                     activate(index: index)
                     return true
@@ -975,7 +985,7 @@ final class PanelController: NSObject {
     /// stays at exactly the same screen position while the card changes sides.
     private func updateWindowFrame() {
         guard isShown else { return }
-        let geometry = LayoutEngine.geometry(for: model.settings)
+        let geometry = LayoutEngine.geometry(for: model.effectiveSettings)
         let rootSize = PanelMetrics.windowSize(for: geometry)
         let preset = model.activePreset ?? model.globalPreset
         let folderIndex: Int? = model.expandedFolderIndex.flatMap { index in
@@ -984,7 +994,7 @@ final class PanelController: NSObject {
             return index
         }
         let openFolder = folderIndex.flatMap { preset.slots[safe: $0] }
-        let popupSize = openFolder.map { PanelMetrics.folderPopupSize(for: model.settings, folder: $0) }
+        let popupSize = openFolder.map { PanelMetrics.folderPopupSize(for: model.effectiveSettings, folder: $0) }
         let subfolderIndex: Int? = folderIndex.flatMap { index in
             guard let folder = preset.slots[safe: index],
                   let itemIndex = model.expandedSubfolderItemIndex,
@@ -995,13 +1005,13 @@ final class PanelController: NSObject {
         let openSubfolder = subfolderIndex.flatMap { superIndex in
             folderIndex.flatMap { preset.slots[safe: $0]?.folderItems?[safe: superIndex] }
         }
-        let subfolderSize = openSubfolder.map { PanelMetrics.folderPopupSize(for: model.settings, folder: $0) }
+        let subfolderSize = openSubfolder.map { PanelMetrics.folderPopupSize(for: model.effectiveSettings, folder: $0) }
         let subfolderAnchor: CGRect? = {
             guard let folder = openFolder, let index = subfolderIndex else { return nil }
             return PanelMetrics.folderPopupAnchorRect(
                 for: folder,
                 rawItemIndex: index,
-                settings: model.settings
+                settings: model.effectiveSettings
             )
         }()
         let presentation = PanelMetrics.presentation(

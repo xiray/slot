@@ -1064,4 +1064,79 @@ final class SlotModelTests: XCTestCase {
             modifiers: CGEventFlags.maskCommand.rawValue | CGEventFlags.maskShift.rawValue
         ))
     }
+
+    func testPresetAppearanceOverridesResolveClampAndRoundTrip() throws {
+        let defaults = AppSettings()
+        var appearance = PresetAppearance()
+        appearance.shape = .rectangle
+        appearance.rectSize = 4
+        appearance.circleCount = 3
+        appearance.slotColor = RGBA(hex: 0x112233)
+        appearance.highlightColor = RGBA(hex: 0x445566)
+        appearance.textColor = RGBA(hex: 0x778899)
+        appearance.panelScale = 1.25
+        appearance.folderScale = 0.8
+        let preset = AppPreset(
+            name: "Custom",
+            slots: [SlotContent(icon: "star.fill", text: "x")],
+            appearance: appearance
+        )
+
+        let resolved = defaults.resolved(for: preset)
+        XCTAssertEqual(resolved.shape, .rectangle)
+        XCTAssertEqual(resolved.rectSize, 4)
+        XCTAssertEqual(resolved.circleCount, 3)
+        XCTAssertEqual(resolved.slotColor, RGBA(hex: 0x112233))
+        XCTAssertEqual(resolved.highlightColor, RGBA(hex: 0x445566))
+        XCTAssertEqual(resolved.textColor, RGBA(hex: 0x778899))
+        XCTAssertEqual(resolved.panelScale, 1.25)
+        XCTAssertEqual(resolved.folderScale, 0.8)
+
+        // Untouched fields keep following the global defaults.
+        var partial = PresetAppearance()
+        partial.panelScale = 0.7
+        let partialResolved = defaults.resolved(for: AppPreset(name: "Partial", slots: [], appearance: partial))
+        XCTAssertEqual(partialResolved.panelScale, 0.7)
+        XCTAssertEqual(partialResolved.folderScale, defaults.folderScale)
+        XCTAssertEqual(partialResolved.shape, defaults.shape)
+        XCTAssertEqual(partialResolved.slotColor, defaults.slotColor)
+
+        // Invalid imported overrides are clamped.
+        var wild = PresetAppearance()
+        wild.rectSize = 99
+        wild.circleCount = -5
+        wild.panelScale = 9
+        wild.folderScale = 0.01
+        let wildResolved = defaults.resolved(for: AppPreset(name: "Wild", slots: [], appearance: wild))
+        XCTAssertEqual(wildResolved.rectSize, 4)
+        XCTAssertEqual(wildResolved.circleCount, 0)
+        XCTAssertEqual(wildResolved.panelScale, LayoutEngine.panelScaleRange.upperBound)
+        XCTAssertEqual(wildResolved.folderScale, LayoutEngine.folderScaleRange.lowerBound)
+
+        // A preset without overrides simply uses the global settings.
+        let plain = AppPreset(name: "Plain", slots: [])
+        XCTAssertEqual(defaults.resolved(for: plain).panelScale, defaults.panelScale)
+        XCTAssertEqual(defaults.resolved(for: plain).shape, defaults.shape)
+        XCTAssertEqual(defaults.resolved(for: nil).shape, defaults.shape)
+
+        // Coding round-trip and old presets without the field.
+        let decoded = try JSONDecoder().decode(AppPreset.self, from: try JSONEncoder().encode(preset))
+        XCTAssertEqual(decoded.appearance, appearance)
+        let legacy = try JSONDecoder().decode(AppPreset.self, from: try JSONEncoder().encode(plain))
+        XCTAssertNil(legacy.appearance)
+
+        // The model resolves the active preset's overrides and geometry.
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("slot-appearance-test-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let model = AppModel(storeURL: url)
+        var settings = model.settings
+        let globalIndex = try XCTUnwrap(settings.presets.firstIndex(where: { $0.isGlobal }))
+        settings.presets[globalIndex].appearance = appearance
+        model.settings = settings
+        model.activePreset = model.settings.presets[globalIndex]
+        XCTAssertEqual(model.effectiveSettings.shape, .rectangle)
+        XCTAssertEqual(model.effectiveSettings.panelScale, 1.25)
+        XCTAssertEqual(LayoutEngine.geometry(for: model.effectiveSettings).slotCount, 16)
+    }
 }

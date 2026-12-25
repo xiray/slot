@@ -8,7 +8,7 @@
 
 Slot is a small macOS menu bar utility: press a global shortcut to open a floating panel, pick a slot with the mouse or keyboard, and the saved text is inserted into the app you were using. It supports per-app presets, a searchable icon library, custom captions on icons, and folders (nested up to two levels) that expand on hover or when reached with the arrow keys.
 
-> Current version: **v1.7.0**. See [GitHub Releases](https://github.com/xiray/slot/releases) for downloads and full release notes.
+> Current version: **v1.7.1**. See [GitHub Releases](https://github.com/xiray/slot/releases) for downloads and full release notes.
 
 ![Slot demo: app-specific presets, a folder template, and dynamic placeholders resolved at insert time](usage.gif)
 
@@ -16,6 +16,7 @@ Slot is a small macOS menu bar utility: press a global shortcut to open a floati
 
 ## Contents
 
+- [What's new in v1.7.1](#whats-new-in-v171)
 - [What's new in v1.7.0](#whats-new-in-v170)
 - [What's new in v1.6.0](#whats-new-in-v160)
 - [What's new in v1.5.0](#whats-new-in-v150)
@@ -34,6 +35,13 @@ Slot is a small macOS menu bar utility: press a global shortcut to open a floati
 - [Build from source](#build-from-source)
 - [Releasing](#releasing)
 - [Project structure](#project-structure)
+
+## What's new in v1.7.1
+
+- **Independent appearance and slot count per preset**: in **Appearance & Layout**, choose Global Defaults or any preset in the new **Apply To** picker to set the rectangle / circle layout, grid size, slot colors, panel size, and folder card size separately
+- **Override only what you change**: only the fields you edit become overrides, while everything else keeps following the global defaults. An “N custom overrides” badge is shown, and **Follow Global Defaults** clears them all
+- **Instant switching**: pressing `Tab` / `⇧Tab` in the panel switches to that preset's slot count, colors, and size immediately, keeping the panel centered
+- **Backward compatible**: settings files without preset appearance fields keep using the global appearance for every preset
 
 ## What's new in v1.7.0
 
@@ -146,6 +154,7 @@ Slot is a small macOS menu bar utility: press a global shortcut to open a floati
 - **Clipboard protection**: after an automatic paste, the previous clipboard is restored by default so the inserted text is not left behind; can be turned off in **Permissions & Help → Clipboard**
 - **Reliable auto-paste**: after the panel closes, Slot waits until the target app is actually frontmost before sending the paste instead of using a fixed delay. If the target does not respond or the clipboard is changed by something else while waiting, Slot reports it and inserts nothing
 - **Per-slot insert shortcuts**: record a dedicated global shortcut (such as `⌘⇧[`) for any regular slot in the preset editor; pressing it inserts that slot's text into the current app without opening the panel first
+- **Per-preset slot count, colors, and size**: in **Appearance & Layout**, use the **Apply To** picker to target Global Defaults or any preset and configure its layout, slot count, colors, and panel size; unchanged items keep following the global defaults
 - **Launch at Login**: enable it in **Permissions & Help** to start Slot in the background when you log in to macOS. This is system login-item state and is not included in settings backups
 - **Settings export / import**: export the language, layout, colors, shortcut, all presets (including captions and folders), and clipboard setting to a JSON file, or restore from one
 - **English and Chinese UI**: switch at any time from Onboarding or Settings; changes take effect immediately
@@ -383,6 +392,15 @@ Notes:
 - With the panel open, press `Tab` to switch to the next preset for the current app and `⇧Tab` to go back. The cycle is the app's dedicated presets in list order followed by the global preset; when the app has no dedicated preset only the global preset exists and `Tab` does nothing.
 - Switching restores the default highlight and briefly shows the active preset's name; search, recents, and edit actions all target the preset currently shown.
 
+### Independent appearance and slot count per preset
+
+- Open **Appearance & Layout** and use the **Apply To** picker at the top to select **Global Defaults** or any preset (global or app-specific).
+- The layout (rectangle / circle), grid size / outer dot count, slot background / icon / highlight colors, panel size, and folder card size below all apply to the selected target. Changing any item for a preset makes only that item an override for the preset, and the “N custom overrides” badge appears; every untouched item keeps following the global defaults.
+- A preset's **Colors** area offers **Follow Global Colors**, and the panel / folder size sliders offer **Follow Global Setting**, to clear that group of overrides. **Follow Global Defaults** at the top clears all appearance overrides for the preset without touching its slots.
+- With **Global Defaults** selected, buttons read **Reset Colors** and **Reset to Default (100%)**, restoring the initial global values that apply to all presets without an override for that item.
+- Pressing `Tab` / `⇧Tab` in the panel immediately applies that preset's slot count, colors, and size; when the slot count or panel size differs the panel recenters and then takes the new size.
+- Appearance overrides live inside each preset and travel with settings export / import; older settings files without the field keep every preset on the global appearance.
+
 ### Editing a slot from the panel
 
 - Highlight a slot in the panel and press `⌘E`, or right-click any slot and choose **Edit This Slot…**. The panel closes and Settings opens on **Presets & Slots** with the matching preset, root slot, and folder level selected (including second-level folder children).
@@ -548,7 +566,7 @@ Run the automated tests:
 swift test
 ```
 
-They cover old-settings compatibility, caption/folder encoding and decoding, two-level folder preservation and cleanup beyond two levels, folder capacity/columns and configured-child detection, compact wrapping after placeholders are hidden, empty folders, root/child/grandchild drag reordering and cross-level swaps, second-level card anchoring, compacting, preset undo/redo and undo of adding/deleting presets, date/time formats and offsets, the calculator, the cursor marker, clipboard/random/UUID placeholders, coding compatibility of the after-insert action, recents, quick capture, pinning/removing recents, pinyin full-spelling/initials search, multiple presets per app and their cycle order, slot insert shortcut coding and match priority, search entry flattening and matching, folder-size independence, all four anchored expansion directions and screen bounds, root/card positions inside the expanded window, and the validity and uniqueness of the built-in SF Symbol library.
+They cover old-settings compatibility, caption/folder encoding and decoding, two-level folder preservation and cleanup beyond two levels, folder capacity/columns and configured-child detection, compact wrapping after placeholders are hidden, empty folders, root/child/grandchild drag reordering and cross-level swaps, second-level card anchoring, compacting, preset undo/redo and undo of adding/deleting presets, date/time formats and offsets, the calculator, the cursor marker, clipboard/random/UUID placeholders, coding compatibility of the after-insert action, recents, quick capture, pinning/removing recents, pinyin full-spelling/initials search, multiple presets per app and their cycle order, slot insert shortcut coding and match priority, preset appearance overrides / fallback for untouched fields / range clamping, search entry flattening and matching, folder-size independence, all four anchored expansion directions and screen bounds, root/card positions inside the expanded window, and the validity and uniqueness of the built-in SF Symbol library.
 
 ## Releasing
 

@@ -336,18 +336,46 @@ struct Shortcut: Codable, Equatable {
 
 // MARK: - Presets & Settings
 
+/// Per-preset overrides for layout, colors, and size. Any `nil` field follows
+/// the global default in `AppSettings`.
+struct PresetAppearance: Codable, Equatable {
+    var shape: LayoutShape?
+    var rectSize: Int?
+    var circleCount: Int?
+    var slotColor: RGBA?
+    var highlightColor: RGBA?
+    var textColor: RGBA?
+    var panelScale: Double?
+    var folderScale: Double?
+
+    var isEmpty: Bool {
+        shape == nil && rectSize == nil && circleCount == nil
+            && slotColor == nil && highlightColor == nil && textColor == nil
+            && panelScale == nil && folderScale == nil
+    }
+}
+
 struct AppPreset: Codable, Identifiable, Equatable {
     var id: UUID
     /// `nil` for the global preset.
     var bundleID: String?
     var name: String
     var slots: [SlotContent]
+    /// Optional layout / color / size overrides for this preset.
+    var appearance: PresetAppearance?
 
-    init(id: UUID = UUID(), bundleID: String? = nil, name: String, slots: [SlotContent]) {
+    init(
+        id: UUID = UUID(),
+        bundleID: String? = nil,
+        name: String,
+        slots: [SlotContent],
+        appearance: PresetAppearance? = nil
+    ) {
         self.id = id
         self.bundleID = bundleID
         self.name = name
         self.slots = slots
+        self.appearance = appearance
     }
 
     var isGlobal: Bool { bundleID == nil }
@@ -531,6 +559,47 @@ struct AppSettings: Codable {
             }
         }
         return false
+    }
+}
+
+extension AppSettings {
+    /// Returns a copy of these global settings with the preset's appearance
+    /// overrides applied. Range limits are re-clamped here so imported files
+    /// can never produce an invalid layout.
+    func resolved(for preset: AppPreset?) -> AppSettings {
+        guard let appearance = preset?.appearance, !appearance.isEmpty else { return self }
+        var copy = self
+        if let shape = appearance.shape {
+            copy.shape = shape
+        }
+        if let rectSize = appearance.rectSize {
+            copy.rectSize = min(max(rectSize, 1), 4)
+        }
+        if let circleCount = appearance.circleCount {
+            copy.circleCount = min(max(circleCount, 0), 9)
+        }
+        if let slotColor = appearance.slotColor {
+            copy.slotColor = slotColor
+        }
+        if let highlightColor = appearance.highlightColor {
+            copy.highlightColor = highlightColor
+        }
+        if let textColor = appearance.textColor {
+            copy.textColor = textColor
+        }
+        if let panelScale = appearance.panelScale {
+            copy.panelScale = min(
+                max(panelScale, LayoutEngine.panelScaleRange.lowerBound),
+                LayoutEngine.panelScaleRange.upperBound
+            )
+        }
+        if let folderScale = appearance.folderScale {
+            copy.folderScale = min(
+                max(folderScale, LayoutEngine.folderScaleRange.lowerBound),
+                LayoutEngine.folderScaleRange.upperBound
+            )
+        }
+        return copy
     }
 }
 

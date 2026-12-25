@@ -131,6 +131,16 @@ enum L10n {
         "不能与呼出面板或保存文字的快捷键相同": "Must differ from the open-panel and save-text shortcuts",
         "该快捷键已被其他格子使用": "This shortcut is already used by another slot",
         "按下后直接填入此格子的文字，无需打开面板。需要包含一个普通按键（功能键除外时需带 ⌘ / ⌃ / ⌥ 之一）。": "Press to insert this slot's text directly without opening the panel. Requires a regular key (with ⌘, ⌃, or ⌥, unless it is a function key).",
+        "调整对象": "Apply To",
+        "全局默认": "Global Defaults",
+        "已单独设置 %d 项": "%d custom overrides",
+        "跟随全局默认": "Using global defaults",
+        "全部跟随全局": "Follow Global Defaults",
+        "每个预设可以单独覆盖布局、格子数量、配色与面板大小；未单独设置的项跟随全局默认。选择「全局默认」会修改所有预设的初始值。": "Each preset can override its layout, slot count, colors, and panel size; anything not overridden follows the global defaults. Choosing Global Defaults edits the initial values for all presets.",
+        "跟随全局设置": "Follow Global Setting",
+        "当前预览 · %@": "Preview · %@",
+        "在上方切换「调整对象」，可以为全局默认或任意应用预设分别设置这些选项。": "Switch Apply To above to configure these options for the global defaults or any app preset separately.",
+        "跟随全局配色": "Follow Global Colors",
 
         // Onboarding
         "语言": "Language",

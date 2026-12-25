@@ -12,10 +12,10 @@ struct PanelView: View {
     let onDismiss: () -> Void
 
     var body: some View {
-        let geometry = LayoutEngine.geometry(for: model.settings)
-        let rootSize = PanelMetrics.windowSize(for: geometry)
         let preset = model.activePreset ?? model.globalPreset
-        let settings = model.settings
+        let settings = model.settings.resolved(for: preset)
+        let geometry = LayoutEngine.geometry(for: settings)
+        let rootSize = PanelMetrics.windowSize(for: geometry)
         let folderIndex: Int? = model.expandedFolderIndex.flatMap { index in
             guard let folder = preset.slots[safe: index], folder.isFolder,
                   !folder.visibleFolderItems.isEmpty else { return nil }

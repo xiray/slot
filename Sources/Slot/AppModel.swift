@@ -65,6 +65,18 @@ final class AppModel: ObservableObject {
         globalPreset.id
     }
 
+    /// Global defaults with the active preset's appearance overrides applied.
+    var effectiveSettings: AppSettings {
+        let current = activePreset.flatMap { active in
+            settings.presets.first(where: { $0.id == active.id })
+        } ?? activePreset
+        return settings.resolved(for: current)
+    }
+
+    func resolvedSettings(for preset: AppPreset?) -> AppSettings {
+        settings.resolved(for: preset)
+    }
+
     private static func defaultStoreURL() -> URL {
         let supportDirectory = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Application Support")

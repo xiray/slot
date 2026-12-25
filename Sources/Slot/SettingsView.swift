@@ -166,13 +166,149 @@ struct SettingsView: View {
 
 // MARK: - Appearance
 
+private struct AppearanceTarget {
+    let model: AppModel
+    let presetID: UUID?
+
+    var presetIndex: Int? {
+        presetID.flatMap { model.presetIndex(id: $0) }
+    }
+
+    var preset: AppPreset? {
+        guard let presetIndex else { return nil }
+        return model.settings.presets[presetIndex]
+    }
+
+    var isGlobalDefault: Bool { presetIndex == nil }
+
+    var displayName: String {
+        preset?.localizedName ?? L("全局默认")
+    }
+
+    var effective: AppSettings {
+        model.settings.resolved(for: preset)
+    }
+
+    var overrideCount: Int {
+        guard let appearance = preset?.appearance else { return 0 }
+        return [
+            appearance.shape != nil,
+            appearance.rectSize != nil,
+            appearance.circleCount != nil,
+            appearance.slotColor != nil,
+            appearance.highlightColor != nil,
+            appearance.textColor != nil,
+            appearance.panelScale != nil,
+            appearance.folderScale != nil
+        ].filter { $0 }.count
+    }
+
+    var hasOverrides: Bool { overrideCount > 0 }
+
+    func binding<Value>(
+        _ globalKeyPath: WritableKeyPath<AppSettings, Value>,
+        _ presetKeyPath: WritableKeyPath<PresetAppearance, Value?>
+    ) -> Binding<Value> {
+        Binding(
+            get: {
+                if let presetIndex {
+                    let appearance = model.settings.presets[presetIndex].appearance ?? PresetAppearance()
+                    if let value = appearance[keyPath: presetKeyPath] {
+                        return value
+                    }
+                }
+                return model.settings[keyPath: globalKeyPath]
+            },
+            set: { newValue in
+                if let presetIndex {
+                    var appearance = model.settings.presets[presetIndex].appearance ?? PresetAppearance()
+                    appearance[keyPath: presetKeyPath] = newValue
+                    model.settings.presets[presetIndex].appearance = appearance.isEmpty ? nil : appearance
+                } else {
+                    model.settings[keyPath: globalKeyPath] = newValue
+                }
+            }
+        )
+    }
+
+    var shape: Binding<LayoutShape> { binding(\.shape, \.shape) }
+    var rectSize: Binding<Int> { binding(\.rectSize, \.rectSize) }
+    var circleCount: Binding<Int> { binding(\.circleCount, \.circleCount) }
+    var panelScale: Binding<Double> { binding(\.panelScale, \.panelScale) }
+    var folderScale: Binding<Double> { binding(\.folderScale, \.folderScale) }
+
+    private func colorBinding(
+        _ globalKeyPath: WritableKeyPath<AppSettings, RGBA>,
+        _ presetKeyPath: WritableKeyPath<PresetAppearance, RGBA?>
+    ) -> Binding<Color> {
+        let rgba = binding(globalKeyPath, presetKeyPath)
+        return Binding(
+            get: { rgba.wrappedValue.color },
+            set: { rgba.wrappedValue = RGBA.from($0) }
+        )
+    }
+
+    var slotColor: Binding<Color> { colorBinding(\.slotColor, \.slotColor) }
+    var textColor: Binding<Color> { colorBinding(\.textColor, \.textColor) }
+    var highlightColor: Binding<Color> { colorBinding(\.highlightColor, \.highlightColor) }
+
+    private func updateAppearance(_ mutate: (inout PresetAppearance) -> Void) {
+        guard let presetIndex else { return }
+        var appearance = model.settings.presets[presetIndex].appearance ?? PresetAppearance()
+        mutate(&appearance)
+        model.settings.presets[presetIndex].appearance = appearance.isEmpty ? nil : appearance
+    }
+
+    func resetAll() {
+        guard let presetIndex else { return }
+        model.settings.presets[presetIndex].appearance = nil
+    }
+
+    func resetPanelScale() {
+        if presetIndex != nil {
+            updateAppearance { $0.panelScale = nil }
+        } else {
+            model.settings.panelScale = 1.0
+        }
+    }
+
+    func resetFolderScale() {
+        if presetIndex != nil {
+            updateAppearance { $0.folderScale = nil }
+        } else {
+            model.settings.folderScale = 1.0
+        }
+    }
+
+    func resetColors() {
+        if presetIndex != nil {
+            updateAppearance {
+                $0.slotColor = nil
+                $0.highlightColor = nil
+                $0.textColor = nil
+            }
+        } else {
+            model.resetColors()
+        }
+    }
+}
+
 struct AppearanceSettingsView: View {
     @ObservedObject var model: AppModel
+    @State private var selectedPresetID: UUID?
+
+    private var target: AppearanceTarget {
+        if let selectedPresetID, model.presetIndex(id: selectedPresetID) != nil {
+            return AppearanceTarget(model: model, presetID: selectedPresetID)
+        }
+        return AppearanceTarget(model: model, presetID: nil)
+    }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 26) {
                 LanguageChooser(model: model)
+                targetPicker
 
                 VStack(alignment: .leading, spacing: 6) {
                     Text(L("布局"))
@@ -188,7 +324,7 @@ struct AppearanceSettingsView: View {
                     }
                 }
 
-                if model.settings.shape == .rectangle {
+                if target.shape.wrappedValue == .rectangle {
                     VStack(alignment: .leading, spacing: 10) {
                         Text(L("网格大小"))
                             .font(.system(size: 12, weight: .semibold))
@@ -198,9 +334,9 @@ struct AppearanceSettingsView: View {
                                 choiceChip(
                                     title: "\(size)×\(size)",
                                     subtitle: size * size <= 10 ? L("数字键") : L("方向键"),
-                                    selected: model.settings.rectSize == size
+                                    selected: target.rectSize.wrappedValue == size
                                 ) {
-                                    model.settings.rectSize = size
+                                    target.rectSize.wrappedValue = size
                                 }
                             }
                         }
@@ -213,15 +349,15 @@ struct AppearanceSettingsView: View {
                         HStack(spacing: 6) {
                             ForEach(0...9, id: \.self) { count in
                                 Button {
-                                    model.settings.circleCount = count
+                                    target.circleCount.wrappedValue = count
                                 } label: {
                                     Text("\(count)")
                                         .font(.system(size: 12, weight: .semibold, design: .rounded))
                                         .frame(width: 28, height: 28)
-                                        .foregroundStyle(model.settings.circleCount == count ? Color.white : Color.primary.opacity(0.8))
+                                        .foregroundStyle(target.circleCount.wrappedValue == count ? Color.white : Color.primary.opacity(0.8))
                                         .background(
                                             Circle()
-                                                .fill(model.settings.circleCount == count ? Color.accentColor : Color.primary.opacity(0.06))
+                                                .fill(target.circleCount.wrappedValue == count ? Color.accentColor : Color.primary.opacity(0.06))
                                         )
                                         .overlay(
                                             Circle()
@@ -231,7 +367,7 @@ struct AppearanceSettingsView: View {
                                 .buttonStyle(.plain)
                             }
                         }
-                        Text(Lf("共 %d 个可填写的格子（含中心）", model.settings.circleCount + 1))
+                        Text(Lf("共 %d 个可填写的格子（含中心）", target.circleCount.wrappedValue + 1))
                             .font(.system(size: 11))
                             .foregroundStyle(.secondary)
                     }
@@ -245,12 +381,67 @@ struct AppearanceSettingsView: View {
             .padding(28)
             .frame(maxWidth: 760, alignment: .leading)
         }
+        .onAppear {
+            if let id = selectedPresetID, model.presetIndex(id: id) == nil {
+                selectedPresetID = nil
+            }
+        }
+    }
+
+    private var targetPicker: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 12) {
+                Text(L("调整对象"))
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                Picker("", selection: $selectedPresetID) {
+                    Text(L("全局默认")).tag(UUID?.none)
+                    ForEach(model.settings.presets) { preset in
+                        Text(preset.localizedName).tag(Optional(preset.id))
+                    }
+                }
+                .labelsHidden()
+                .frame(width: 240)
+                Spacer()
+                if !target.isGlobalDefault {
+                    if target.hasOverrides {
+                        Text(Lf("已单独设置 %d 项", target.overrideCount))
+                            .font(.system(size: 10, weight: .medium))
+                            .foregroundStyle(Color.accentColor)
+                    } else {
+                        Text(L("跟随全局默认"))
+                            .font(.system(size: 10))
+                            .foregroundStyle(.secondary)
+                    }
+                    Button(L("全部跟随全局")) {
+                        target.resetAll()
+                    }
+                    .buttonStyle(.link)
+                    .font(.system(size: 11))
+                    .disabled(!target.hasOverrides)
+                }
+            }
+            Text(L("每个预设可以单独覆盖布局、格子数量、配色与面板大小；未单独设置的项跟随全局默认。选择「全局默认」会修改所有预设的初始值。"))
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(Color(nsColor: .controlBackgroundColor).opacity(0.55))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .stroke(Color.primary.opacity(0.07), lineWidth: 1)
+        )
     }
 
     private func shapeChoice(_ shape: LayoutShape) -> some View {
-        let selected = model.settings.shape == shape
+        let selected = target.shape.wrappedValue == shape
         return Button {
-            model.settings.shape = shape
+            target.shape.wrappedValue = shape
         } label: {
             HStack(spacing: 12) {
                 Image(systemName: shape == .rectangle ? "square.grid.3x3.fill" : "circle.hexagongrid.fill")
@@ -305,19 +496,20 @@ struct AppearanceSettingsView: View {
     }
 
     private var sizeSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        let scale = target.panelScale.wrappedValue
+        return VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Text(L("面板大小"))
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(.secondary)
                 Spacer()
-                Text("\(Int((model.settings.panelScale * 100).rounded()))%")
+                Text("\(Int((scale * 100).rounded()))%")
                     .font(.system(size: 12, weight: .semibold, design: .rounded))
                     .monospacedDigit()
                     .foregroundStyle(.primary)
             }
             Slider(
-                value: model.binding(\.panelScale),
+                value: target.panelScale,
                 in: LayoutEngine.panelScaleRange,
                 step: 0.05
             )
@@ -326,8 +518,8 @@ struct AppearanceSettingsView: View {
                     .font(.system(size: 10))
                     .foregroundStyle(.tertiary)
                 Spacer()
-                Button(L("恢复默认（100%）")) {
-                    model.settings.panelScale = 1.0
+                Button(target.isGlobalDefault ? L("恢复默认（100%）") : L("跟随全局设置")) {
+                    target.resetPanelScale()
                 }
                 .buttonStyle(.link)
                 .font(.system(size: 11))
@@ -350,19 +542,20 @@ struct AppearanceSettingsView: View {
     }
 
     private var folderSizeSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        let scale = target.folderScale.wrappedValue
+        return VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Text(L("文件夹面板大小"))
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(.secondary)
                 Spacer()
-                Text("\(Int((model.settings.folderScale * 100).rounded()))%")
+                Text("\(Int((scale * 100).rounded()))%")
                     .font(.system(size: 12, weight: .semibold, design: .rounded))
                     .monospacedDigit()
                     .foregroundStyle(.primary)
             }
             Slider(
-                value: model.binding(\.folderScale),
+                value: target.folderScale,
                 in: LayoutEngine.folderScaleRange,
                 step: 0.05
             )
@@ -371,8 +564,8 @@ struct AppearanceSettingsView: View {
                     .font(.system(size: 10))
                     .foregroundStyle(.tertiary)
                 Spacer()
-                Button(L("恢复默认（100%）")) {
-                    model.settings.folderScale = 1.0
+                Button(target.isGlobalDefault ? L("恢复默认（100%）") : L("跟随全局设置")) {
+                    target.resetFolderScale()
                 }
                 .buttonStyle(.link)
                 .font(.system(size: 11))
@@ -399,14 +592,16 @@ struct AppearanceSettingsView: View {
     }
 
     private var layoutPreviewSection: some View {
-        let geometry = LayoutEngine.geometry(for: model.settings)
+        let settings = target.effective
+        let previewPreset = target.preset ?? model.globalPreset
+        let geometry = LayoutEngine.geometry(for: settings)
         return HStack(alignment: .center, spacing: 26) {
             ZStack {
                 RoundedRectangle(cornerRadius: 18, style: .continuous)
                     .fill(Color.primary.opacity(0.04))
                 SettingsLayoutPreview(
-                    settings: model.settings,
-                    preset: model.globalPreset,
+                    settings: settings,
+                    preset: previewPreset,
                     selectedSlot: .constant(-1),
                     interactive: false
                 )
@@ -415,17 +610,17 @@ struct AppearanceSettingsView: View {
             .frame(width: 260, height: 260)
 
             VStack(alignment: .leading, spacing: 10) {
-                Text(L("当前预览"))
+                Text(target.isGlobalDefault ? L("当前预览") : Lf("当前预览 · %@", target.displayName))
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(.secondary)
-                Text(Lf("%@ · %d 个格子", model.settings.shape.title, geometry.slotCount))
+                Text(Lf("%@ · %d 个格子", settings.shape.title, geometry.slotCount))
                     .font(.system(size: 17, weight: .bold))
                 infoRow(L("数字键"), geometry.numberKeys.contains(where: { $0 != nil }) ? L("可用（3×3 对应小键盘）") : L("格子超过 10 个，使用方向键选择"))
                 infoRow(L("方向键"), L("按空间方向移动高亮"))
-                infoRow(L("中心位置"), geometry.shape == .circle ? L("中心格子始终存在") : (model.settings.rectSize % 2 == 1 ? L("中间格子即中心") : L("偶数网格以几何中心对齐")))
+                infoRow(L("中心位置"), geometry.shape == .circle ? L("中心格子始终存在") : (settings.rectSize % 2 == 1 ? L("中间格子即中心") : L("偶数网格以几何中心对齐")))
                 infoRow(L("面板背景"), L("完全透明，直接浮在当前桌面之上"))
                 infoRow(L("文件夹"), L("在文件夹所在方位就近展开，大小可独立调整"))
-                Text(L("可以使用右侧「预设与格子」为每个应用单独设置图标和文字。"))
+                Text(L("在上方切换「调整对象」，可以为全局默认或任意应用预设分别设置这些选项。"))
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -453,18 +648,18 @@ struct AppearanceSettingsView: View {
                 Text(L("配色"))
                     .font(.system(size: 16, weight: .bold))
                 Spacer()
-                Button(L("恢复默认配色")) {
-                    model.resetColors()
+                Button(target.isGlobalDefault ? L("恢复默认配色") : L("跟随全局配色")) {
+                    target.resetColors()
                 }
                 .buttonStyle(.link)
                 .font(.system(size: 11))
             }
             VStack(spacing: 0) {
-                colorRow(L("格子背景"), \AppSettings.slotColor)
+                colorRow(L("格子背景"), target.slotColor)
                 Divider()
-                colorRow(L("图标颜色"), \AppSettings.textColor)
+                colorRow(L("图标颜色"), target.textColor)
                 Divider()
-                colorRow(L("高亮 / 选中"), \AppSettings.highlightColor)
+                colorRow(L("高亮 / 选中"), target.highlightColor)
             }
             .background(
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
@@ -477,17 +672,14 @@ struct AppearanceSettingsView: View {
         }
     }
 
-    private func colorRow(_ title: String, _ keyPath: WritableKeyPath<AppSettings, RGBA>) -> some View {
+    private func colorRow(_ title: String, _ selection: Binding<Color>) -> some View {
         HStack {
             Text(title)
                 .font(.system(size: 12))
             Spacer()
             ColorPicker(
                 "",
-                selection: Binding(
-                    get: { model.settings[keyPath: keyPath].color },
-                    set: { model.settings[keyPath: keyPath] = RGBA.from($0) }
-                ),
+                selection: selection,
                 supportsOpacity: true
             )
             .labelsHidden()
@@ -790,8 +982,13 @@ struct PresetEditorView: View {
     @StateObject private var slotShortcutRecorder = ShortcutRecorder()
     @State private var dynamicSheet: DynamicSheet?
 
+    /// Global settings with this preset's layout / color / size overrides.
+    private var effectiveSettings: AppSettings {
+        model.settings.resolved(for: preset)
+    }
+
     private var geometry: LayoutGeometry {
-        LayoutEngine.geometry(for: model.settings)
+        LayoutEngine.geometry(for: effectiveSettings)
     }
 
     private var slotCount: Int {
@@ -942,7 +1139,7 @@ struct PresetEditorView: View {
                 HStack(alignment: .top, spacing: 22) {
                     VStack(spacing: 10) {
                         SettingsLayoutPreview(
-                            settings: model.settings,
+                            settings: effectiveSettings,
                             preset: preset,
                             selectedSlot: $selectedSlot,
                             interactive: true,
@@ -959,7 +1156,7 @@ struct PresetEditorView: View {
                         )
                         if rootSlot.isFolder {
                             FolderChildrenPreview(
-                                settings: model.settings,
+                                settings: effectiveSettings,
                                 folder: rootSlot,
                                 folderPath: [safeSlot],
                                 selectedItem: rootFolderSelectionBinding,
@@ -970,7 +1167,7 @@ struct PresetEditorView: View {
                             )
                             if let folderItem = activeFolderItem, let childFolder = activeChildFolder {
                                 FolderChildrenPreview(
-                                    settings: model.settings,
+                                    settings: effectiveSettings,
                                     folder: childFolder,
                                     folderPath: [safeSlot, folderItem],
                                     selectedItem: $selectedSubfolderItem,
@@ -1004,9 +1201,9 @@ struct PresetEditorView: View {
             .padding(24)
             .frame(maxWidth: 900, alignment: .leading)
         }
-        .onChange(of: model.settings.shape) { _ in clampSlot() }
-        .onChange(of: model.settings.rectSize) { _ in clampSlot() }
-        .onChange(of: model.settings.circleCount) { _ in clampSlot() }
+        .onChange(of: effectiveSettings.shape) { _ in clampSlot() }
+        .onChange(of: effectiveSettings.rectSize) { _ in clampSlot() }
+        .onChange(of: effectiveSettings.circleCount) { _ in clampSlot() }
         .onChange(of: selectedSlot) { _ in
             clampSlot()
             validateSelection()
