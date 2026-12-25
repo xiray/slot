@@ -123,6 +123,14 @@ enum L10n {
         "取消置顶": "Unpin",
         "从最近使用中移除": "Remove from Recents",
         "选择应用后会自动复制全局预设，可再单独修改；同一应用可添加多套预设。": "Choosing an app copies the global preset, which you can customize afterwards. An app can have several presets.",
+        "填入快捷键": "Insert Shortcut",
+        "录制快捷键": "Record Shortcut",
+        "清除": "Clear",
+        "请按下新的组合键…按 Esc 取消。": "Press the new shortcut… Esc to cancel.",
+        "格子快捷键需要包含一个普通按键": "A slot shortcut must include a regular key",
+        "不能与呼出面板或保存文字的快捷键相同": "Must differ from the open-panel and save-text shortcuts",
+        "该快捷键已被其他格子使用": "This shortcut is already used by another slot",
+        "按下后直接填入此格子的文字，无需打开面板。需要包含一个普通按键（功能键除外时需带 ⌘ / ⌃ / ⌥ 之一）。": "Press to insert this slot's text directly without opening the panel. Requires a regular key (with ⌘, ⌃, or ⌥, unless it is a function key).",
 
         // Onboarding
         "语言": "Language",

@@ -10,6 +10,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     let panelController: PanelController
     let hotKey: HotKeyManager
     let captureHotKey: HotKeyManager
+    let slotShortcutManager: SlotShortcutManager
 
     private var statusItem: NSStatusItem?
     private var openPanelMenuItem: NSMenuItem?
@@ -39,6 +40,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         self.panelController = PanelController(model: model)
         self.hotKey = HotKeyManager(model: model)
         self.captureHotKey = HotKeyManager(model: model, source: .capture)
+        self.slotShortcutManager = SlotShortcutManager(model: model)
         super.init()
     }
 
@@ -53,6 +55,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         }
         panelController.onRequestEdit = { [weak self] request in
             self?.showSettings(editRequest: request)
+        }
+        slotShortcutManager.onTrigger = { [weak self] match in
+            self?.panelController.insertDirect(presetID: match.presetID, path: match.path)
         }
         settingsCancellable = model.$settings.sink { [weak self] _ in
             self?.refreshLocalizedChrome()
@@ -70,12 +75,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         model.refreshPermissions()
         hotKey.installIfNeeded()
         captureHotKey.installIfNeeded()
+        slotShortcutManager.installIfNeeded()
 
         let timer = Timer(timeInterval: 1.0, repeats: true) { [weak self] _ in
             guard let self else { return }
             self.model.refreshPermissions()
             self.hotKey.installIfNeeded()
             self.captureHotKey.installIfNeeded()
+            self.slotShortcutManager.installIfNeeded()
             self.showPermissionAlertIfNeeded()
         }
         RunLoop.main.add(timer, forMode: .common)
@@ -125,6 +132,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         model.refreshLaunchAtLogin()
         hotKey.installIfNeeded()
         captureHotKey.installIfNeeded()
+        slotShortcutManager.installIfNeeded()
     }
 
     // MARK: - Setup

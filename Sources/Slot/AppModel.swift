@@ -283,6 +283,66 @@ final class AppModel: ObservableObject {
         return appPresets + globals
     }
 
+    /// A leaf slot (root or folder child) that can be inserted by its own
+    /// global shortcut.
+    struct DirectSlotShortcut: Equatable {
+        let presetID: UUID
+        let path: [Int]
+        let shortcut: Shortcut
+    }
+
+    func directSlotShortcuts() -> [DirectSlotShortcut] {
+        var result: [DirectSlotShortcut] = []
+        for preset in settings.presets {
+            collectDirectSlotShortcuts(
+                in: preset.slots,
+                presetID: preset.id,
+                prefix: [],
+                into: &result
+            )
+        }
+        return result
+    }
+
+    private func collectDirectSlotShortcuts(
+        in slots: [SlotContent],
+        presetID: UUID,
+        prefix: [Int],
+        into result: inout [DirectSlotShortcut]
+    ) {
+        for (index, slot) in slots.enumerated() {
+            let path = prefix + [index]
+            if slot.isFolder {
+                if let children = slot.folderItems {
+                    collectDirectSlotShortcuts(
+                        in: children,
+                        presetID: presetID,
+                        prefix: path,
+                        into: &result
+                    )
+                }
+            } else if let shortcut = slot.shortcut {
+                result.append(DirectSlotShortcut(presetID: presetID, path: path, shortcut: shortcut))
+            }
+        }
+    }
+
+    /// Returns the slot whose direct shortcut matches the key event. The panel
+    /// and capture shortcuts always win, so a clashing slot shortcut is ignored.
+    func matchDirectSlotShortcut(keyCode: UInt16, modifiers: UInt64) -> DirectSlotShortcut? {
+        let masked = modifiers & Shortcut.modifierMask.rawValue
+        if masked == settings.shortcut.modifiers, keyCode == settings.shortcut.keyCode {
+            return nil
+        }
+        if let capture = settings.captureShortcut,
+           masked == capture.modifiers, keyCode == capture.keyCode {
+            return nil
+        }
+        return directSlotShortcuts().first { item in
+            item.shortcut.keyCode == keyCode && item.shortcut.modifiers == masked
+        }
+    }
+
     func deletePreset(id: UUID) {
         guard let index = settings.presets.firstIndex(where: { $0.id == id }) else { return }
         guard !settings.presets[index].isGlobal else { return }

@@ -979,4 +979,89 @@ final class SlotModelTests: XCTestCase {
         XCTAssertEqual(recent.path, [0, 2])
         XCTAssertFalse(recent.pinned)
     }
+
+    func testSlotShortcutCodingAndDirectMatching() throws {
+        let legacy = try JSONDecoder().decode(
+            SlotContent.self,
+            from: Data(#"{"icon":"star.fill","text":"hi"}"#.utf8)
+        )
+        XCTAssertNil(legacy.shortcut)
+
+        let commandShiftBracket = Shortcut(
+            keyCode: 33,
+            modifiers: CGEventFlags.maskCommand.rawValue | CGEventFlags.maskShift.rawValue,
+            keyLabel: "["
+        )
+        var slot = SlotContent(icon: "star.fill", text: "direct")
+        slot.shortcut = commandShiftBracket
+        let decoded = try JSONDecoder().decode(SlotContent.self, from: try JSONEncoder().encode(slot))
+        XCTAssertEqual(decoded.shortcut, commandShiftBracket)
+
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("slot-shortcut-test-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let model = AppModel(storeURL: url)
+        let presetID = model.globalPresetID
+        var preset = model.globalPreset
+        preset.slots[0] = SlotContent(
+            icon: "star.fill",
+            text: "root",
+            shortcut: commandShiftBracket
+        )
+        preset.slots[1] = SlotContent(
+            icon: "folder.fill",
+            label: "Folder",
+            folderItems: [
+                SlotContent(
+                    icon: "doc.fill",
+                    text: "child",
+                    shortcut: Shortcut(keyCode: 11, modifiers: CGEventFlags.maskCommand.rawValue, keyLabel: "B")
+                ),
+                SlotContent(
+                    icon: "folder.fill",
+                    label: "Sub",
+                    folderItems: [
+                        SlotContent(
+                            icon: "envelope.fill",
+                            text: "grand",
+                            shortcut: Shortcut(keyCode: 35, modifiers: CGEventFlags.maskCommand.rawValue, keyLabel: "P")
+                        )
+                    ]
+                )
+            ]
+        )
+        // Folders themselves never carry a direct shortcut, even if data has one.
+        preset.slots[2] = SlotContent(
+            icon: "folder.fill",
+            folderItems: [],
+            shortcut: Shortcut(keyCode: 1, modifiers: CGEventFlags.maskCommand.rawValue, keyLabel: "S")
+        )
+        let globalIndex = try XCTUnwrap(model.settings.presets.firstIndex(where: { $0.isGlobal }))
+        model.settings.presets[globalIndex] = preset
+
+        let shortcuts = model.directSlotShortcuts()
+        XCTAssertEqual(shortcuts.map(\.path), [[0], [1, 0], [1, 1, 0]])
+        XCTAssertEqual(shortcuts.first?.presetID, presetID)
+
+        let match = model.matchDirectSlotShortcut(
+            keyCode: 33,
+            modifiers: CGEventFlags.maskCommand.rawValue | CGEventFlags.maskShift.rawValue
+        )
+        XCTAssertEqual(match?.path, [0])
+        XCTAssertEqual(
+            model.matchDirectSlotShortcut(keyCode: 35, modifiers: CGEventFlags.maskCommand.rawValue)?.path,
+            [1, 1, 0]
+        )
+        // Missing Shift does not match.
+        XCTAssertNil(model.matchDirectSlotShortcut(keyCode: 33, modifiers: CGEventFlags.maskCommand.rawValue))
+        // Folder-level shortcuts are ignored.
+        XCTAssertNil(model.matchDirectSlotShortcut(keyCode: 1, modifiers: CGEventFlags.maskCommand.rawValue))
+
+        // The panel shortcut always wins over a slot shortcut using the same keys.
+        model.settings.shortcut = commandShiftBracket
+        XCTAssertNil(model.matchDirectSlotShortcut(
+            keyCode: 33,
+            modifiers: CGEventFlags.maskCommand.rawValue | CGEventFlags.maskShift.rawValue
+        ))
+    }
 }

@@ -8,7 +8,7 @@
 
 Slot is a small macOS menu bar utility: press a global shortcut to open a floating panel, pick a slot with the mouse or keyboard, and the saved text is inserted into the app you were using. It supports per-app presets, a searchable icon library, custom captions on icons, and folders (nested up to two levels) that expand on hover or when reached with the arrow keys.
 
-> Current version: **v1.6.0**. See [GitHub Releases](https://github.com/xiray/slot/releases) for downloads and full release notes.
+> Current version: **v1.7.0**. See [GitHub Releases](https://github.com/xiray/slot/releases) for downloads and full release notes.
 
 ![Slot demo: app-specific presets, a folder template, and dynamic placeholders resolved at insert time](usage.gif)
 
@@ -16,6 +16,7 @@ Slot is a small macOS menu bar utility: press a global shortcut to open a floati
 
 ## Contents
 
+- [What's new in v1.7.0](#whats-new-in-v170)
 - [What's new in v1.6.0](#whats-new-in-v160)
 - [What's new in v1.5.0](#whats-new-in-v150)
 - [What's new in v1.4.5](#whats-new-in-v145)
@@ -33,6 +34,12 @@ Slot is a small macOS menu bar utility: press a global shortcut to open a floati
 - [Build from source](#build-from-source)
 - [Releasing](#releasing)
 - [Project structure](#project-structure)
+
+## What's new in v1.7.0
+
+- **Per-slot insert shortcuts**: every regular slot (including folder children) can record its own global shortcut, for example `⌘⇧[`. Pressing it inserts the slot's text straight into the current app without opening the panel
+- **Direct insert keeps every dynamic capability**: dynamic placeholders, the `{|}` cursor marker, the after-insert key, the `{calc}` expression prompt, and clipboard protection all behave the same as inserting from the panel
+- **Conflict checks**: recording rejects shortcuts that clash with the panel shortcut, the save-selected-text shortcut, or another slot; folders themselves cannot have insert shortcuts
 
 ## What's new in v1.6.0
 
@@ -138,6 +145,7 @@ Slot is a small macOS menu bar utility: press a global shortcut to open a floati
 - **One-key save of selected text**: record a second global shortcut in **Shortcut** to save the text selected in the current app (or clipboard text as a fallback) into the first free slot of the matched preset without modifying the clipboard. The menu bar also offers **Save Clipboard Text as Slot**
 - **Clipboard protection**: after an automatic paste, the previous clipboard is restored by default so the inserted text is not left behind; can be turned off in **Permissions & Help → Clipboard**
 - **Reliable auto-paste**: after the panel closes, Slot waits until the target app is actually frontmost before sending the paste instead of using a fixed delay. If the target does not respond or the clipboard is changed by something else while waiting, Slot reports it and inserts nothing
+- **Per-slot insert shortcuts**: record a dedicated global shortcut (such as `⌘⇧[`) for any regular slot in the preset editor; pressing it inserts that slot's text into the current app without opening the panel first
 - **Launch at Login**: enable it in **Permissions & Help** to start Slot in the background when you log in to macOS. This is system login-item state and is not included in settings backups
 - **Settings export / import**: export the language, layout, colors, shortcut, all presets (including captions and folders), and clipboard setting to a JSON file, or restore from one
 - **English and Chinese UI**: switch at any time from Onboarding or Settings; changes take effect immediately
@@ -302,6 +310,7 @@ Drag **Appearance & Layout → Folder card size** to set the folder card between
 | Letter keys / `/` | Open panel search (a letter prefills the search field); in search, `↑`/`↓` select, `Return` inserts, `Esc` goes back to the panel |
 | `Tab` / `⇧Tab` | Switch to the next / previous preset for the current app (including the global preset) |
 | `⌘E` | Open Settings on the currently highlighted slot |
+| Slot insert shortcut (configurable) | Insert that slot's text directly without opening the panel; record it in the preset editor |
 
 Number keys are not available on folder children; use the arrow keys. For a 3×3 rectangle, number keys follow the numeric keypad: `7 8 9 / 4 5 6 / 1 2 3`.
 
@@ -378,6 +387,13 @@ Notes:
 
 - Highlight a slot in the panel and press `⌘E`, or right-click any slot and choose **Edit This Slot…**. The panel closes and Settings opens on **Presets & Slots** with the matching preset, root slot, and folder level selected (including second-level folder children).
 - If the settings window is already open it jumps straight to that slot without discarding what you were editing; if the target slot no longer exists, Settings only opens the Presets & Slots page and changes nothing.
+
+### Insert shortcuts (direct insert)
+
+- Select any regular slot or folder child in **Presets & Slots** (folders themselves are not supported). At the bottom of the editor on the right there is an **Insert Shortcut** section: click **Record Shortcut** and press a combination such as `⌘⇧[` or `⌥⌘1`. Press `Esc` to cancel recording, or **Clear** to remove the existing shortcut.
+- Recording requires a regular key together with `⌘`, `⌃`, or `⌥` (function keys may be used alone). It is rejected when it equals the open-panel shortcut, the save-selected-text shortcut, or another slot's insert shortcut. Slot's global shortcuts pause while recording so the combination can be captured cleanly.
+- Pressing the shortcut in any app does not open the panel; it inserts that slot's text straight into the current app. It shares the normal insertion flow: waiting for the target app to become frontmost, clipboard protection, date/calculator placeholders, the `{calc}` expression prompt, `{|}` cursor placement, the after-insert `Tab` / `Return` / `↓` key, and recording in **Recently Used**.
+- Insert shortcuts need Accessibility permission; if the target slot was deleted or its text is empty, pressing the shortcut changes nothing in the current app.
 
 ### One-key save of selected text / clipboard
 
@@ -532,7 +548,7 @@ Run the automated tests:
 swift test
 ```
 
-They cover old-settings compatibility, caption/folder encoding and decoding, two-level folder preservation and cleanup beyond two levels, folder capacity/columns and configured-child detection, compact wrapping after placeholders are hidden, empty folders, root/child/grandchild drag reordering and cross-level swaps, second-level card anchoring, compacting, preset undo/redo and undo of adding/deleting presets, date/time formats and offsets, the calculator, the cursor marker, clipboard/random/UUID placeholders, coding compatibility of the after-insert action, recents, quick capture, pinning/removing recents, pinyin full-spelling/initials search, multiple presets per app and their cycle order, search entry flattening and matching, folder-size independence, all four anchored expansion directions and screen bounds, root/card positions inside the expanded window, and the validity and uniqueness of the built-in SF Symbol library.
+They cover old-settings compatibility, caption/folder encoding and decoding, two-level folder preservation and cleanup beyond two levels, folder capacity/columns and configured-child detection, compact wrapping after placeholders are hidden, empty folders, root/child/grandchild drag reordering and cross-level swaps, second-level card anchoring, compacting, preset undo/redo and undo of adding/deleting presets, date/time formats and offsets, the calculator, the cursor marker, clipboard/random/UUID placeholders, coding compatibility of the after-insert action, recents, quick capture, pinning/removing recents, pinyin full-spelling/initials search, multiple presets per app and their cycle order, slot insert shortcut coding and match priority, search entry flattening and matching, folder-size independence, all four anchored expansion directions and screen bounds, root/card positions inside the expanded window, and the validity and uniqueness of the built-in SF Symbol library.
 
 ## Releasing
 

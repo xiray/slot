@@ -494,11 +494,35 @@ final class PanelController: NSObject {
         model.recordRecentUse(presetID: presetID, path: path)
     }
 
-    private func insertText(_ template: String, postAction: PostInsertAction = .none) {
+    /// Called by the per-slot shortcut manager: inserts the slot straight into
+    /// the frontmost app without showing the panel.
+    func insertDirect(presetID: UUID, path: [Int]) {
+        guard let preset = model.settings.presets.first(where: { $0.id == presetID }),
+              let slot = preset.content(at: path), !slot.isFolder, slot.isConfigured else { return }
+        if isShown { hide() }
+        model.activePreset = preset
+        let target = currentTargetApp()
+        previousApp = target
+        panelBundleID = target?.bundleIdentifier
+        model.recordRecentUse(presetID: presetID, path: path)
+        let visible = screenForMouse()?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+        let center = NSPoint(x: visible.midX, y: visible.midY)
+        insertText(slot.text, postAction: slot.postInsert, promptCenter: center)
+    }
+
+    private func insertText(
+        _ template: String,
+        postAction: PostInsertAction = .none,
+        promptCenter: NSPoint? = nil
+    ) {
         // A bare {calc} asks for an expression after the slot is chosen, so
         // the same slot can be used as a calculator again and again.
         if DynamicText.requiresCalculatorInput(template) {
-            presentCalculatorPrompt(for: template, postAction: postAction)
+            presentCalculatorPrompt(
+                for: template,
+                postAction: postAction,
+                promptCenter: promptCenter
+            )
             return
         }
         // Dynamic placeholders such as {date:yyyy-MM-dd} are resolved at the
@@ -527,8 +551,13 @@ final class PanelController: NSObject {
         }
     }
 
-    private func presentCalculatorPrompt(for template: String, postAction: PostInsertAction) {
-        let center = NSPoint(x: window.frame.midX, y: window.frame.midY)
+    private func presentCalculatorPrompt(
+        for template: String,
+        postAction: PostInsertAction,
+        promptCenter: NSPoint? = nil
+    ) {
+        let center = promptCenter ?? NSPoint(x: window.frame.midX, y: window.frame.midY)
+        let returnToPanel = promptCenter == nil
         let target = previousApp
         let presetID = (model.activePreset ?? model.globalPreset).id
         hide { [weak self] in
@@ -555,7 +584,9 @@ final class PanelController: NSObject {
                     )
                 },
                 onCancel: { [weak self] in
-                    self?.show(preferredPresetID: presetID)
+                    if returnToPanel {
+                        self?.show(preferredPresetID: presetID)
+                    }
                 }
             )
         }
