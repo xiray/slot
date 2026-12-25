@@ -8,7 +8,7 @@
 
 Slot is a small macOS menu bar utility: press a global shortcut to open a floating panel, pick a slot with the mouse or keyboard, and the saved text is inserted into the app you were using. It supports per-app presets, a searchable icon library, custom captions on icons, and folders (nested up to two levels) that expand on hover or when reached with the arrow keys.
 
-> Current version: **v1.7.1**. See [GitHub Releases](https://github.com/xiray/slot/releases) for downloads and full release notes.
+> Current version: **v1.7.2**. See [GitHub Releases](https://github.com/xiray/slot/releases) for downloads and full release notes.
 
 ![Slot demo: app-specific presets, a folder template, and dynamic placeholders resolved at insert time](usage.gif)
 
@@ -16,6 +16,7 @@ Slot is a small macOS menu bar utility: press a global shortcut to open a floati
 
 ## Contents
 
+- [What's fixed in v1.7.2](#whats-fixed-in-v172)
 - [What's new in v1.7.1](#whats-new-in-v171)
 - [What's new in v1.7.0](#whats-new-in-v170)
 - [What's new in v1.6.0](#whats-new-in-v160)
@@ -35,6 +36,11 @@ Slot is a small macOS menu bar utility: press a global shortcut to open a floati
 - [Build from source](#build-from-source)
 - [Releasing](#releasing)
 - [Project structure](#project-structure)
+
+## What's fixed in v1.7.2
+
+- **Slots without inserted text no longer swallow their shortcut**: if a slot only has an icon / caption and a shortcut but no **Text to insert**, pressing the shortcut no longer shows “This slot has no text yet”; instead the key is passed through unchanged to the current app (so, for example, VS Code handles `⌘/` itself). Once the slot has text to insert, Slot performs the direct insert
+- **Editor hint**: such slots show an orange note in the **Insert Shortcut** area explaining that the shortcut is currently passed through
 
 ## What's new in v1.7.1
 
@@ -411,6 +417,7 @@ Notes:
 - Select any regular slot or folder child in **Presets & Slots** (folders themselves are not supported). At the bottom of the editor on the right there is an **Insert Shortcut** section: click **Record Shortcut** and press a combination such as `⌘⇧[` or `⌥⌘1`. Press `Esc` to cancel recording, or **Clear** to remove the existing shortcut.
 - Recording requires a regular key together with `⌘`, `⌃`, or `⌥` (function keys may be used alone). It is rejected when it equals the open-panel shortcut, the save-selected-text shortcut, or another slot's insert shortcut. Slot's global shortcuts pause while recording so the combination can be captured cleanly.
 - Pressing the shortcut in any app does not open the panel; it inserts that slot's text straight into the current app. It shares the normal insertion flow: waiting for the target app to become frontmost, clipboard protection, date/calculator placeholders, the `{calc}` expression prompt, `{|}` cursor placement, the after-insert `Tab` / `Return` / `↓` key, and recording in **Recently Used**.
+- What gets inserted is the slot's **Text to insert**, not its icon caption. If a slot only has an icon / caption and a shortcut but no **Text to insert**, pressing the shortcut does not trigger a Slot insert and shows no toast: the key passes straight through to the current app (for example VS Code's own `⌘/` keeps working). Add text to the slot and the shortcut inserts it directly; the **Insert Shortcut** area in the editor shows an orange note for this case.
 - Insert shortcuts need Accessibility permission; if the target slot was deleted or its text is empty, pressing the shortcut changes nothing in the current app.
 
 ### One-key save of selected text / clipboard

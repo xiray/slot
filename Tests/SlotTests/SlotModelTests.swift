@@ -1036,11 +1036,22 @@ final class SlotModelTests: XCTestCase {
             folderItems: [],
             shortcut: Shortcut(keyCode: 1, modifiers: CGEventFlags.maskCommand.rawValue, keyLabel: "S")
         )
+        // Label-only slot with a shortcut but no inserted text.
+        preset.slots[3] = SlotContent(
+            icon: "list.bullet",
+            text: "",
+            label: "清注释",
+            shortcut: Shortcut(
+                keyCode: 44,
+                modifiers: CGEventFlags.maskCommand.rawValue | CGEventFlags.maskShift.rawValue,
+                keyLabel: "?"
+            )
+        )
         let globalIndex = try XCTUnwrap(model.settings.presets.firstIndex(where: { $0.isGlobal }))
         model.settings.presets[globalIndex] = preset
 
         let shortcuts = model.directSlotShortcuts()
-        XCTAssertEqual(shortcuts.map(\.path), [[0], [1, 0], [1, 1, 0]])
+        XCTAssertEqual(shortcuts.map(\.path), [[0], [1, 0], [1, 1, 0], [3]])
         XCTAssertEqual(shortcuts.first?.presetID, presetID)
 
         let match = model.matchDirectSlotShortcut(
@@ -1056,6 +1067,12 @@ final class SlotModelTests: XCTestCase {
         XCTAssertNil(model.matchDirectSlotShortcut(keyCode: 33, modifiers: CGEventFlags.maskCommand.rawValue))
         // Folder-level shortcuts are ignored.
         XCTAssertNil(model.matchDirectSlotShortcut(keyCode: 1, modifiers: CGEventFlags.maskCommand.rawValue))
+        // A slot without inserted text does not consume its shortcut: the key
+        // passes through to the app underneath (for example VS Code's own ⌘/).
+        XCTAssertNil(model.matchDirectSlotShortcut(
+            keyCode: 44,
+            modifiers: CGEventFlags.maskCommand.rawValue | CGEventFlags.maskShift.rawValue
+        ))
 
         // The panel shortcut always wins over a slot shortcut using the same keys.
         model.settings.shortcut = commandShiftBracket

@@ -351,7 +351,15 @@ final class AppModel: ObservableObject {
             return nil
         }
         return directSlotShortcuts().first { item in
-            item.shortcut.keyCode == keyCode && item.shortcut.modifiers == masked
+            guard item.shortcut.keyCode == keyCode, item.shortcut.modifiers == masked else {
+                return false
+            }
+            // A slot with only an icon / caption and no inserted text has
+            // nothing to fill. Leave its shortcut unconsumed so the key
+            // reaches the app underneath (e.g. VS Code's own ⌘/ toggle).
+            guard let preset = settings.presets.first(where: { $0.id == item.presetID }),
+                  let slot = preset.content(at: item.path) else { return false }
+            return !slot.trimmedText.isEmpty
         }
     }
 

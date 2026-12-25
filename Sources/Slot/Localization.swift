@@ -141,6 +141,7 @@ enum L10n {
         "当前预览 · %@": "Preview · %@",
         "在上方切换「调整对象」，可以为全局默认或任意应用预设分别设置这些选项。": "Switch Apply To above to configure these options for the global defaults or any app preset separately.",
         "跟随全局配色": "Follow Global Colors",
+        "这个格子还没有「填入的文字」：按下快捷键会直接透传给当前应用，不会由 Slot 填入。": "This slot has no text to insert: its shortcut passes through to the current app instead of being handled by Slot.",
 
         // Onboarding
         "语言": "Language",

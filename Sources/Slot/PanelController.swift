@@ -498,7 +498,8 @@ final class PanelController: NSObject {
     /// the frontmost app without showing the panel.
     func insertDirect(presetID: UUID, path: [Int]) {
         guard let preset = model.settings.presets.first(where: { $0.id == presetID }),
-              let slot = preset.content(at: path), !slot.isFolder, slot.isConfigured else { return }
+              let slot = preset.content(at: path), !slot.isFolder, slot.isConfigured,
+              !slot.trimmedText.isEmpty else { return }
         if isShown { hide() }
         model.activePreset = preset
         let target = currentTargetApp()

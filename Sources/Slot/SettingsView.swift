@@ -1861,6 +1861,12 @@ struct PresetEditorView: View {
                                 .foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
+                        if slot.shortcut != nil, slot.trimmedText.isEmpty {
+                            Text(L("这个格子还没有「填入的文字」：按下快捷键会直接透传给当前应用，不会由 Slot 填入。"))
+                                .font(.system(size: 10))
+                                .foregroundStyle(.orange)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                         if let hint = slotShortcutRecorder.hint {
                             Text(hint)
                                 .font(.system(size: 10))
