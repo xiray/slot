@@ -8,7 +8,7 @@
 
 Slot is a small macOS menu bar utility: press a global shortcut to open a floating panel, pick a slot with the mouse or keyboard, and the saved text is inserted into the app you were using. It supports per-app presets, a searchable icon library, custom captions on icons, and folders (nested up to two levels) that expand on hover or when reached with the arrow keys.
 
-> Current version: **v1.7.3**. See [GitHub Releases](https://github.com/xiray/slot/releases) for downloads and full release notes.
+> Current version: **v1.7.4**. See [GitHub Releases](https://github.com/xiray/slot/releases) for downloads and full release notes.
 
 ![Slot demo: app-specific presets, a folder template, and dynamic placeholders resolved at insert time](usage.gif)
 
@@ -16,6 +16,7 @@ Slot is a small macOS menu bar utility: press a global shortcut to open a floati
 
 ## Contents
 
+- [What's fixed in v1.7.4](#whats-fixed-in-v174)
 - [What's new in v1.7.3](#whats-new-in-v173)
 - [What's fixed in v1.7.2](#whats-fixed-in-v172)
 - [What's new in v1.7.1](#whats-new-in-v171)
@@ -37,6 +38,12 @@ Slot is a small macOS menu bar utility: press a global shortcut to open a floati
 - [Build from source](#build-from-source)
 - [Releasing](#releasing)
 - [Project structure](#project-structure)
+
+## What's fixed in v1.7.4
+
+- **Shortcut labels for shifted symbols**: when recording a symbol key with Shift, the label now shows the unshifted physical key instead of the shifted character — `⌘⇧/` no longer appears as `⌘⇧?` — while the same physical key and modifiers are still sent
+- **Existing settings are corrected automatically**: previously stored shortcuts whose label was the shifted character are re-derived from the physical key code using the current keyboard layout when settings load, so there is no need to re-record them
+- **Both key actions and insert shortcuts benefit**: key action steps, slot insert shortcuts, the panel shortcut, and the save-selected-text shortcut all use the corrected labels
 
 ## What's new in v1.7.3
 
@@ -437,6 +444,7 @@ Setting one up:
 
 - Select any regular slot or folder child in **Presets & Slots** (folders themselves are not supported) and choose **Key Action** under **Slot Type** at the top of the editor. The **Text to insert** area becomes **Key Sequence**.
 - Click **Add Step** and press a shortcut to record one step; repeat **Add Step** for further steps, up to 8. **Delete** next to a step removes it; press `Esc` while recording to cancel.
+- Shifted symbol keys are labelled by their physical key: recording `⌘⇧/` shows `⌘⇧/` instead of `⌘⇧?`; the same physical key is sent, so editors such as VS Code recognize `⌘⇧/` correctly.
 - The icon and caption are still editable and identify the action in the panel. The **Insert Shortcut** below binds a trigger shortcut to this action; it is independent from the keys the action sends. For example, you can use `⌥⌘1` to trigger the `⌘/` “toggle comment” action.
 - Switching back to **Insert Text** keeps the previous text; recorded action steps are also kept when toggling, so you can switch back and forth freely.
 

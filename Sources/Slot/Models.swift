@@ -357,6 +357,66 @@ struct Shortcut: Codable, Equatable {
     }
 }
 
+/// Maps a physical key code to the label of its unshifted key on the current
+/// keyboard layout. This keeps shortcuts such as ⌘⇧/ displaying as “⌘⇧/”
+/// instead of the shifted character “?”.
+enum KeyLabelResolver {
+    static func label(for event: NSEvent) -> String {
+        switch event.keyCode {
+        case 49: return "Space"
+        case 36: return "Return"
+        case 48: return "Tab"
+        case 51: return "Delete"
+        case 53: return "Esc"
+        case 123: return "←"
+        case 124: return "→"
+        case 125: return "↓"
+        case 126: return "↑"
+        case 122: return "F1"
+        case 120: return "F2"
+        case 99: return "F3"
+        case 118: return "F4"
+        case 96: return "F5"
+        case 97: return "F6"
+        case 98: return "F7"
+        case 100: return "F8"
+        case 101: return "F9"
+        case 109: return "F10"
+        case 103: return "F11"
+        case 111: return "F12"
+        case 105: return "F13"
+        case 107: return "F14"
+        case 113: return "F15"
+        case 106: return "F16"
+        case 64: return "F17"
+        case 79: return "F18"
+        case 80: return "F19"
+        case 90: return "F20"
+        default:
+            // `characters(byApplyingModifiers: [])` ignores Shift as well, so
+            // ⇧/ yields “/” rather than “?”. Fall back to the event's own
+            // characters when the layout has no plain mapping.
+            if let characters = event.characters(byApplyingModifiers: []), !characters.isEmpty,
+               characters.unicodeScalars.allSatisfy({ $0.value >= 32 && $0.value != 127 }) {
+                return characters.uppercased()
+            }
+            if let characters = event.charactersIgnoringModifiers?.uppercased(), !characters.isEmpty,
+               characters.unicodeScalars.allSatisfy({ $0.value >= 32 && $0.value != 127 }) {
+                return characters
+            }
+            return "Key\(event.keyCode)"
+        }
+    }
+
+    /// Resolves the label for a stored key code using the current layout.
+    static func label(forKeyCode keyCode: UInt16, fallback: String? = nil) -> String? {
+        guard let source = CGEventSource(stateID: .hidSystemState),
+              let cgEvent = CGEvent(keyboardEventSource: source, virtualKey: keyCode, keyDown: true),
+              let event = NSEvent(cgEvent: cgEvent) else { return fallback }
+        return label(for: event)
+    }
+}
+
 // MARK: - Presets & Settings
 
 /// Per-preset overrides for layout, colors, and size. Any `nil` field follows

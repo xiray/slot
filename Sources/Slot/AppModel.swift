@@ -107,16 +107,48 @@ final class AppModel: ObservableObject {
 
     private static func normalize(_ input: AppSettings) -> AppSettings {
         var settings = input
+        settings.shortcut = normalizedShortcut(settings.shortcut)
+        if let capture = settings.captureShortcut {
+            settings.captureShortcut = normalizedShortcut(capture)
+        }
         if !settings.presets.contains(where: { $0.isGlobal }) {
             settings.presets.insert(AppSettings.defaultGlobalPreset(language: settings.language), at: 0)
         }
         for index in settings.presets.indices {
-            settings.presets[index].slots = settings.presets[index].slots.map { $0.normalized() }
+            settings.presets[index].slots = settings.presets[index].slots.map {
+                normalizeSlotShortcuts($0.normalized())
+            }
             while settings.presets[index].slots.count < LayoutEngine.maxSlotCount {
                 settings.presets[index].slots.append(SlotContent(icon: "square.dashed", text: ""))
             }
         }
         return settings
+    }
+
+    /// Re-derives shortcut labels from the physical key code so older settings
+    /// that stored the Shifted character (⌘⇧? instead of ⌘⇧/) are corrected.
+    private static func normalizeSlotShortcuts(_ slot: SlotContent) -> SlotContent {
+        var copy = slot
+        if let shortcut = copy.shortcut {
+            copy.shortcut = normalizedShortcut(shortcut)
+        }
+        if var action = copy.action {
+            action.steps = action.steps.map { normalizedShortcut($0) }
+            copy.action = action
+        }
+        if let items = copy.folderItems {
+            copy.folderItems = items.map { normalizeSlotShortcuts($0) }
+        }
+        return copy
+    }
+
+    private static func normalizedShortcut(_ shortcut: Shortcut) -> Shortcut {
+        guard let keyCode = shortcut.keyCode,
+              let label = KeyLabelResolver.label(forKeyCode: keyCode, fallback: shortcut.keyLabel),
+              label != shortcut.keyLabel else { return shortcut }
+        var copy = shortcut
+        copy.keyLabel = label
+        return copy
     }
 
     private func scheduleSave() {

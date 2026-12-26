@@ -1247,4 +1247,28 @@ final class SlotModelTests: XCTestCase {
         XCTAssertTrue(entries[0].detail.contains("⌘/"))
         XCTAssertEqual(SlotSearch.filter(entries, query: "切换").map(\.path), [[0]])
     }
+
+    func testNormalizeReplacesShiftedShortcutLabels() throws {
+        var settings = AppSettings()
+        let shiftedSlash = Shortcut(
+            keyCode: 44,
+            modifiers: CGEventFlags.maskCommand.rawValue | CGEventFlags.maskShift.rawValue,
+            keyLabel: "?"
+        )
+        settings.shortcut = shiftedSlash
+        settings.presets[0].slots[0].shortcut = shiftedSlash
+        settings.presets[0].slots[0].action = KeyAction(steps: [shiftedSlash])
+
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("slot-label-test-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: url) }
+        try JSONEncoder().encode(settings).write(to: url)
+
+        let model = AppModel(storeURL: url)
+        let resolvedLabel = try XCTUnwrap(KeyLabelResolver.label(forKeyCode: 44))
+        XCTAssertNotEqual(resolvedLabel, "?")
+        XCTAssertEqual(model.settings.shortcut.keyLabel, resolvedLabel)
+        XCTAssertEqual(model.globalPreset.slots[0].shortcut?.keyLabel, resolvedLabel)
+        XCTAssertEqual(model.globalPreset.slots[0].action?.steps.first?.keyLabel, resolvedLabel)
+    }
 }
