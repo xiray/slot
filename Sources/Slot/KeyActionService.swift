@@ -38,20 +38,6 @@ enum KeyActionService {
         )
     }
 
-    /// Used by a slot's own shortcut: the target app is already frontmost, so
-    /// send the steps right away.
-    static func sendDirect(_ action: KeyAction, trusted: Bool) {
-        let steps = action.steps.filter { $0.keyCode != nil }
-        guard !steps.isEmpty else { return }
-        guard trusted else {
-            Toast.shared.show(L("需要开启辅助功能权限才能发送按键"), duration: 2.4)
-            return
-        }
-        generation += 1
-        let token = generation
-        post(steps: steps, index: 0, token: token)
-    }
-
     private static func waitForActivation(
         target: NSRunningApplication,
         deadline: CFTimeInterval,

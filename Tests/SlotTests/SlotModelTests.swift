@@ -980,108 +980,6 @@ final class SlotModelTests: XCTestCase {
         XCTAssertFalse(recent.pinned)
     }
 
-    func testSlotShortcutCodingAndDirectMatching() throws {
-        let legacy = try JSONDecoder().decode(
-            SlotContent.self,
-            from: Data(#"{"icon":"star.fill","text":"hi"}"#.utf8)
-        )
-        XCTAssertNil(legacy.shortcut)
-
-        let commandShiftBracket = Shortcut(
-            keyCode: 33,
-            modifiers: CGEventFlags.maskCommand.rawValue | CGEventFlags.maskShift.rawValue,
-            keyLabel: "["
-        )
-        var slot = SlotContent(icon: "star.fill", text: "direct")
-        slot.shortcut = commandShiftBracket
-        let decoded = try JSONDecoder().decode(SlotContent.self, from: try JSONEncoder().encode(slot))
-        XCTAssertEqual(decoded.shortcut, commandShiftBracket)
-
-        let url = FileManager.default.temporaryDirectory
-            .appendingPathComponent("slot-shortcut-test-\(UUID().uuidString).json")
-        defer { try? FileManager.default.removeItem(at: url) }
-        let model = AppModel(storeURL: url)
-        let presetID = model.globalPresetID
-        var preset = model.globalPreset
-        preset.slots[0] = SlotContent(
-            icon: "star.fill",
-            text: "root",
-            shortcut: commandShiftBracket
-        )
-        preset.slots[1] = SlotContent(
-            icon: "folder.fill",
-            label: "Folder",
-            folderItems: [
-                SlotContent(
-                    icon: "doc.fill",
-                    text: "child",
-                    shortcut: Shortcut(keyCode: 11, modifiers: CGEventFlags.maskCommand.rawValue, keyLabel: "B")
-                ),
-                SlotContent(
-                    icon: "folder.fill",
-                    label: "Sub",
-                    folderItems: [
-                        SlotContent(
-                            icon: "envelope.fill",
-                            text: "grand",
-                            shortcut: Shortcut(keyCode: 35, modifiers: CGEventFlags.maskCommand.rawValue, keyLabel: "P")
-                        )
-                    ]
-                )
-            ]
-        )
-        // Folders themselves never carry a direct shortcut, even if data has one.
-        preset.slots[2] = SlotContent(
-            icon: "folder.fill",
-            folderItems: [],
-            shortcut: Shortcut(keyCode: 1, modifiers: CGEventFlags.maskCommand.rawValue, keyLabel: "S")
-        )
-        // Label-only slot with a shortcut but no inserted text.
-        preset.slots[3] = SlotContent(
-            icon: "list.bullet",
-            text: "",
-            label: "清注释",
-            shortcut: Shortcut(
-                keyCode: 44,
-                modifiers: CGEventFlags.maskCommand.rawValue | CGEventFlags.maskShift.rawValue,
-                keyLabel: "?"
-            )
-        )
-        let globalIndex = try XCTUnwrap(model.settings.presets.firstIndex(where: { $0.isGlobal }))
-        model.settings.presets[globalIndex] = preset
-
-        let shortcuts = model.directSlotShortcuts()
-        XCTAssertEqual(shortcuts.map(\.path), [[0], [1, 0], [1, 1, 0], [3]])
-        XCTAssertEqual(shortcuts.first?.presetID, presetID)
-
-        let match = model.matchDirectSlotShortcut(
-            keyCode: 33,
-            modifiers: CGEventFlags.maskCommand.rawValue | CGEventFlags.maskShift.rawValue
-        )
-        XCTAssertEqual(match?.path, [0])
-        XCTAssertEqual(
-            model.matchDirectSlotShortcut(keyCode: 35, modifiers: CGEventFlags.maskCommand.rawValue)?.path,
-            [1, 1, 0]
-        )
-        // Missing Shift does not match.
-        XCTAssertNil(model.matchDirectSlotShortcut(keyCode: 33, modifiers: CGEventFlags.maskCommand.rawValue))
-        // Folder-level shortcuts are ignored.
-        XCTAssertNil(model.matchDirectSlotShortcut(keyCode: 1, modifiers: CGEventFlags.maskCommand.rawValue))
-        // A slot without inserted text does not consume its shortcut: the key
-        // passes through to the app underneath (for example VS Code's own ⌘/).
-        XCTAssertNil(model.matchDirectSlotShortcut(
-            keyCode: 44,
-            modifiers: CGEventFlags.maskCommand.rawValue | CGEventFlags.maskShift.rawValue
-        ))
-
-        // The panel shortcut always wins over a slot shortcut using the same keys.
-        model.settings.shortcut = commandShiftBracket
-        XCTAssertNil(model.matchDirectSlotShortcut(
-            keyCode: 33,
-            modifiers: CGEventFlags.maskCommand.rawValue | CGEventFlags.maskShift.rawValue
-        ))
-    }
-
     func testPresetAppearanceOverridesResolveClampAndRoundTrip() throws {
         let defaults = AppSettings()
         var appearance = PresetAppearance()
@@ -1157,7 +1055,7 @@ final class SlotModelTests: XCTestCase {
         XCTAssertEqual(LayoutEngine.geometry(for: model.effectiveSettings).slotCount, 16)
     }
 
-    func testKeyActionCodingMatchingAndSearch() throws {
+    func testKeyActionCodingSearchAndConfiguredState() throws {
         let legacy = try JSONDecoder().decode(
             SlotContent.self,
             from: Data(#"{"icon":"list.bullet","label":"切换注释"}"#.utf8)
@@ -1171,71 +1069,29 @@ final class SlotModelTests: XCTestCase {
 
         var toggleComment = SlotContent(icon: "switch.2", text: "", label: "切换注释")
         toggleComment.action = KeyAction(steps: [commandSlash])
-        toggleComment.shortcut = Shortcut(
-            keyCode: 33,
-            modifiers: CGEventFlags.maskCommand.rawValue | CGEventFlags.maskShift.rawValue,
-            keyLabel: "["
-        )
         XCTAssertTrue(toggleComment.isAction)
         XCTAssertTrue(toggleComment.isConfigured)
         XCTAssertEqual(toggleComment.action?.displayString, "⌘/")
 
         let decoded = try JSONDecoder().decode(SlotContent.self, from: try JSONEncoder().encode(toggleComment))
         XCTAssertEqual(decoded.action, KeyAction(steps: [commandSlash]))
-        XCTAssertEqual(decoded.shortcut, toggleComment.shortcut)
 
         var chordAction = SlotContent(icon: "list.bullet", text: "", label: "组合命令")
         chordAction.action = KeyAction(steps: [chordK, chordC])
-        chordAction.shortcut = Shortcut(
-            keyCode: 30,
-            modifiers: CGEventFlags.maskCommand.rawValue | CGEventFlags.maskAlternate.rawValue,
-            keyLabel: "]"
-        )
         XCTAssertEqual(chordAction.action?.displayString, "⌘K → ⌘C")
 
-        var emptyAction = SlotContent(icon: "square.dashed", text: "", label: "未录制")
-        emptyAction.action = KeyAction(steps: [])
-        emptyAction.shortcut = Shortcut(
-            keyCode: 21,
-            modifiers: CGEventFlags.maskCommand.rawValue | CGEventFlags.maskShift.rawValue,
-            keyLabel: "4"
-        )
+        let emptyAction = SlotContent(icon: "square.dashed", text: "", action: KeyAction(steps: []))
         XCTAssertTrue(emptyAction.isAction)
         XCTAssertTrue(emptyAction.isConfigured)
 
-        let url = FileManager.default.temporaryDirectory
-            .appendingPathComponent("slot-key-action-test-\(UUID().uuidString).json")
-        defer { try? FileManager.default.removeItem(at: url) }
-        let model = AppModel(storeURL: url)
-        var preset = model.globalPreset
-        preset.slots[0] = toggleComment
-        preset.slots[1] = chordAction
-        preset.slots[2] = emptyAction
-        let globalIndex = try XCTUnwrap(model.settings.presets.firstIndex(where: { $0.isGlobal }))
-        model.settings.presets[globalIndex] = preset
-
-        // Action slots consume their slot shortcut and are dispatched by path.
-        XCTAssertEqual(
-            model.matchDirectSlotShortcut(
-                keyCode: 33,
-                modifiers: CGEventFlags.maskCommand.rawValue | CGEventFlags.maskShift.rawValue
-            )?.path,
-            [0]
+        // Old files with the removed per-slot shortcut field still decode;
+        // that field is simply ignored.
+        let legacyWithShortcut = try JSONDecoder().decode(
+            SlotContent.self,
+            from: Data(#"{"icon":"switch.2","label":"切换注释","shortcut":{"keyCode":44,"modifiers":1048576,"keyLabel":"/"}}"#.utf8)
         )
-        XCTAssertEqual(
-            model.matchDirectSlotShortcut(
-                keyCode: 30,
-                modifiers: CGEventFlags.maskCommand.rawValue | CGEventFlags.maskAlternate.rawValue
-            )?.path,
-            [1]
-        )
-        // An action with no steps yet must not swallow the shortcut.
-        XCTAssertNil(
-            model.matchDirectSlotShortcut(
-                keyCode: 21,
-                modifiers: CGEventFlags.maskCommand.rawValue | CGEventFlags.maskShift.rawValue
-            )
-        )
+        XCTAssertFalse(legacyWithShortcut.isAction)
+        XCTAssertEqual(legacyWithShortcut.label, "切换注释")
 
         // Search shows action slots by label and by their key sequence.
         let searchPreset = AppPreset(name: "Actions", slots: [
@@ -1246,6 +1102,7 @@ final class SlotModelTests: XCTestCase {
         XCTAssertEqual(entries.map(\.title), ["切换注释", "hello"])
         XCTAssertTrue(entries[0].detail.contains("⌘/"))
         XCTAssertEqual(SlotSearch.filter(entries, query: "切换").map(\.path), [[0]])
+        XCTAssertEqual(SlotSearch.filter(entries, query: "⌘/").map(\.path), [[0]])
     }
 
     func testNormalizeReplacesShiftedShortcutLabels() throws {
@@ -1256,7 +1113,6 @@ final class SlotModelTests: XCTestCase {
             keyLabel: "?"
         )
         settings.shortcut = shiftedSlash
-        settings.presets[0].slots[0].shortcut = shiftedSlash
         settings.presets[0].slots[0].action = KeyAction(steps: [shiftedSlash])
 
         let url = FileManager.default.temporaryDirectory
@@ -1268,7 +1124,6 @@ final class SlotModelTests: XCTestCase {
         let resolvedLabel = try XCTUnwrap(KeyLabelResolver.label(forKeyCode: 44))
         XCTAssertNotEqual(resolvedLabel, "?")
         XCTAssertEqual(model.settings.shortcut.keyLabel, resolvedLabel)
-        XCTAssertEqual(model.globalPreset.slots[0].shortcut?.keyLabel, resolvedLabel)
         XCTAssertEqual(model.globalPreset.slots[0].action?.steps.first?.keyLabel, resolvedLabel)
     }
 }

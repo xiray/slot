@@ -979,7 +979,6 @@ struct PresetEditorView: View {
     @State private var selectedFolderItem: Int?
     @State private var selectedSubfolderItem: Int?
     @StateObject private var textEditorController = SlotTextEditorController()
-    @StateObject private var slotShortcutRecorder = ShortcutRecorder()
     @StateObject private var actionRecorder = ShortcutRecorder()
     @State private var dynamicSheet: DynamicSheet?
 
@@ -1220,7 +1219,6 @@ struct PresetEditorView: View {
             applyEditRequestIfNeeded()
         }
         .onDisappear {
-            slotShortcutRecorder.cancel()
             actionRecorder.cancel()
         }
         .alert(L("删除应用预设？"), isPresented: $showDeleteConfirm) {
@@ -1743,8 +1741,6 @@ struct PresetEditorView: View {
 
                 if slot.isAction {
                     actionEditor
-                    Divider()
-                    actionShortcutSection
                 } else {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 8) {
@@ -1820,79 +1816,6 @@ struct PresetEditorView: View {
                             .labelsHidden()
                         }
                         .help(L("填入文字后，自动在目标应用按下所选按键"))
-                    }
-                    VStack(alignment: .leading, spacing: 6) {
-                        HStack(spacing: 8) {
-                            Text(L("填入快捷键"))
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(.secondary)
-                            Spacer()
-                            if slotShortcutRecorder.isRecording {
-                                HStack(spacing: 5) {
-                                    ProgressView()
-                                        .controlSize(.small)
-                                    Text(L("正在录制"))
-                                        .font(.system(size: 10, weight: .semibold))
-                                        .foregroundStyle(Color.accentColor)
-                                }
-                            }
-                        }
-                        HStack(spacing: 10) {
-                            if let shortcut = slot.shortcut {
-                                ShortcutKeycaps(shortcut: shortcut, fontSize: 13)
-                            } else {
-                                Text(L("未设置"))
-                                    .font(.system(size: 11))
-                                    .foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            if slotShortcutRecorder.isRecording {
-                                Button(L("取消录制")) {
-                                    slotShortcutRecorder.cancel()
-                                }
-                                .buttonStyle(.bordered)
-                                .controlSize(.small)
-                            } else {
-                                Button(L("录制快捷键")) {
-                                    startRecordingSlotShortcut()
-                                }
-                                .buttonStyle(.bordered)
-                                .controlSize(.small)
-                            }
-                            if slot.shortcut != nil {
-                                Button(L("清除")) {
-                                    slotShortcutRecorder.cancel()
-                                    var updated = readSlot()
-                                    guard updated.shortcut != nil else { return }
-                                    model.recordPresetUndo()
-                                    updated.shortcut = nil
-                                    writeSlot(updated)
-                                }
-                                .buttonStyle(.borderless)
-                                .font(.system(size: 11))
-                            }
-                        }
-                        if slotShortcutRecorder.isRecording {
-                            Text(L("请按下新的组合键…按 Esc 取消。"))
-                                .font(.system(size: 10))
-                                .foregroundStyle(Color.accentColor)
-                        } else {
-                            Text(L("按下后直接填入此格子的文字，无需打开面板。需要包含一个普通按键（功能键除外时需带 ⌘ / ⌃ / ⌥ 之一）。"))
-                                .font(.system(size: 10))
-                                .foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        if slot.shortcut != nil, slot.trimmedText.isEmpty {
-                            Text(L("这个格子还没有「填入的文字」：按下快捷键会直接透传给当前应用，不会由 Slot 填入。"))
-                                .font(.system(size: 10))
-                                .foregroundStyle(.orange)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        if let hint = slotShortcutRecorder.hint {
-                            Text(hint)
-                                .font(.system(size: 10))
-                                .foregroundStyle(.orange)
-                        }
                     }
                     HStack(spacing: 10) {
                         Text(Lf("%d 字 · %d 行", slot.text.count, lineCount))
@@ -2025,86 +1948,14 @@ struct PresetEditorView: View {
                     .font(.system(size: 10))
                     .foregroundStyle(.orange)
             }
-            Text(L("选中该格子或按下它的填入快捷键时，会依次向当前应用发送这些按键。例如 ⌘/ 切换注释、⇧⌥F 格式化文档；多步用于 ⌘K → ⌘C 这类组合命令。"))
+            Text(L("选中该格子时，会依次向当前应用发送这些按键。例如 ⌘/ 切换注释、⇧⌥F 格式化文档；多步用于 ⌘K → ⌘C 这类组合命令。"))
                 .font(.system(size: 10))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
 
-    private var actionShortcutSection: some View {
-        let shortcut = readSlot().shortcut
-        return VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
-                Text(L("填入快捷键"))
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(.secondary)
-                Spacer()
-                if slotShortcutRecorder.isRecording {
-                    HStack(spacing: 5) {
-                        ProgressView()
-                            .controlSize(.small)
-                        Text(L("正在录制"))
-                            .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(Color.accentColor)
-                    }
-                }
-            }
-            HStack(spacing: 10) {
-                if let shortcut {
-                    ShortcutKeycaps(shortcut: shortcut, fontSize: 13)
-                } else {
-                    Text(L("未设置"))
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
-                if slotShortcutRecorder.isRecording {
-                    Button(L("取消录制")) {
-                        slotShortcutRecorder.cancel()
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                } else {
-                    Button(L("录制快捷键")) {
-                        startRecordingSlotShortcut()
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                }
-                if shortcut != nil {
-                    Button(L("清除")) {
-                        slotShortcutRecorder.cancel()
-                        var updated = readSlot()
-                        guard updated.shortcut != nil else { return }
-                        model.recordPresetUndo()
-                        updated.shortcut = nil
-                        writeSlot(updated)
-                    }
-                    .buttonStyle(.borderless)
-                    .font(.system(size: 11))
-                }
-            }
-            if slotShortcutRecorder.isRecording {
-                Text(L("请按下新的组合键…按 Esc 取消。"))
-                    .font(.system(size: 10))
-                    .foregroundStyle(Color.accentColor)
-            } else {
-                Text(L("按下后直接向当前应用发送此格子的按键动作，无需打开面板。需要包含一个普通按键（功能键除外时需带 ⌘ / ⌃ / ⌥ 之一）。"))
-                    .font(.system(size: 10))
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            if let hint = slotShortcutRecorder.hint {
-                Text(hint)
-                    .font(.system(size: 10))
-                    .foregroundStyle(.orange)
-            }
-        }
-    }
-
     private func startRecordingActionStep() {
-        slotShortcutRecorder.cancel()
         actionRecorder.start(model: model) { shortcut in
             guard shortcut.keyCode != nil else {
                 actionRecorder.hint = L("按键步骤需要包含一个普通按键")
@@ -2160,34 +2011,6 @@ struct PresetEditorView: View {
         selectedSubfolderItem = nil
         model.recordPresetUndo()
         writeSlot(updated)
-    }
-
-    private func startRecordingSlotShortcut() {
-        actionRecorder.cancel()
-        slotShortcutRecorder.start(model: model) { newShortcut in
-            guard newShortcut.keyCode != nil else {
-                slotShortcutRecorder.hint = L("格子快捷键需要包含一个普通按键")
-                return
-            }
-            if newShortcut == model.settings.shortcut || newShortcut == model.settings.captureShortcut {
-                slotShortcutRecorder.hint = L("不能与呼出面板或保存文字的快捷键相同")
-                return
-            }
-            let currentPresetID = preset.id
-            let currentPath = activePath
-            if model.directSlotShortcuts().contains(where: { item in
-                item.shortcut == newShortcut
-                    && !(item.presetID == currentPresetID && item.path == currentPath)
-            }) {
-                slotShortcutRecorder.hint = L("该快捷键已被其他格子使用")
-                return
-            }
-            var updated = readSlot()
-            guard updated.shortcut != newShortcut else { return }
-            model.recordPresetUndo()
-            updated.shortcut = newShortcut
-            writeSlot(updated)
-        }
     }
 
     private func applyEditRequestIfNeeded() {

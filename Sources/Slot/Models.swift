@@ -106,9 +106,6 @@ struct SlotContent: Codable, Equatable {
     /// Key pressed in the target app right after pasting this slot's text.
     /// Missing in older settings files and treated as `.none`.
     var postInsert: PostInsertAction
-    /// Optional global shortcut that inserts this slot directly, without
-    /// opening the panel. Missing in older settings files.
-    var shortcut: Shortcut?
     /// Non-nil marks this slot as a key action instead of text. An empty
     /// `steps` list is allowed while the user is still recording.
     var action: KeyAction?
@@ -130,7 +127,6 @@ struct SlotContent: Codable, Equatable {
         folderCapacity: Int? = nil,
         folderColumns: Int? = nil,
         postInsert: PostInsertAction = .none,
-        shortcut: Shortcut? = nil,
         action: KeyAction? = nil
     ) {
         self.icon = icon
@@ -140,12 +136,11 @@ struct SlotContent: Codable, Equatable {
         self.folderCapacity = folderCapacity
         self.folderColumns = folderColumns
         self.postInsert = postInsert
-        self.shortcut = shortcut
         self.action = action
     }
 
     private enum CodingKeys: String, CodingKey {
-        case icon, text, label, folderItems, folderCapacity, folderColumns, postInsert, shortcut, action
+        case icon, text, label, folderItems, folderCapacity, folderColumns, postInsert, action
     }
 
     /// Custom decoding keeps settings written by versions before icon labels
@@ -159,7 +154,6 @@ struct SlotContent: Codable, Equatable {
         self.folderCapacity = try container.decodeIfPresent(Int.self, forKey: .folderCapacity)
         self.folderColumns = try container.decodeIfPresent(Int.self, forKey: .folderColumns)
         self.postInsert = try container.decodeIfPresent(PostInsertAction.self, forKey: .postInsert) ?? .none
-        self.shortcut = try container.decodeIfPresent(Shortcut.self, forKey: .shortcut)
         self.action = try container.decodeIfPresent(KeyAction.self, forKey: .action)
         if let items = try container.decodeIfPresent([SlotContent].self, forKey: .folderItems) {
             self.folderItems = Array(items.prefix(SlotContent.maxFolderCapacity)).map {

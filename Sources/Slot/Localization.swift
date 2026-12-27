@@ -151,6 +151,7 @@ enum L10n {
         "按键步骤需要包含一个普通按键": "A key step must include a regular key",
         "第 %d 步": "Step %d",
         "选中该格子或按下它的填入快捷键时，会依次向当前应用发送这些按键。例如 ⌘/ 切换注释、⇧⌥F 格式化文档；多步用于 ⌘K → ⌘C 这类组合命令。": "Selecting this slot or pressing its insert shortcut sends these keys in order to the current app. For example ⌘/ toggles comments and ⇧⌥F formats the document; multiple steps handle chords such as ⌘K → ⌘C.",
+        "选中该格子时，会依次向当前应用发送这些按键。例如 ⌘/ 切换注释、⇧⌥F 格式化文档；多步用于 ⌘K → ⌘C 这类组合命令。": "Selecting this slot sends these keys in order to the current app. For example ⌘/ toggles comments and ⇧⌥F formats the document; multiple steps handle chords such as ⌘K → ⌘C.",
         "按下后直接向当前应用发送此格子的按键动作，无需打开面板。需要包含一个普通按键（功能键除外时需带 ⌘ / ⌃ / ⌥ 之一）。": "Press to send this slot's key action straight to the current app without opening the panel. Requires a regular key (with ⌘, ⌃, or ⌥, unless it is a function key).",
         "这个格子还没有设置按键步骤": "This slot has no key steps yet",
         "需要开启辅助功能权限才能发送按键": "Accessibility permission is needed to send keys",

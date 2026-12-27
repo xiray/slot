@@ -519,35 +519,6 @@ final class PanelController: NSObject {
         }
     }
 
-    /// Called by the per-slot shortcut manager: inserts the slot straight into
-    /// the frontmost app without showing the panel.
-    func insertDirect(presetID: UUID, path: [Int]) {
-        guard let preset = model.settings.presets.first(where: { $0.id == presetID }),
-              let slot = preset.content(at: path), !slot.isFolder, slot.isConfigured else { return }
-        if slot.isAction {
-            guard let action = slot.action, !action.steps.isEmpty else { return }
-            if isShown { hide() }
-            let target = currentTargetApp()
-            previousApp = target
-            model.activePreset = preset
-            panelBundleID = target?.bundleIdentifier
-            model.recordRecentUse(presetID: presetID, path: path)
-            model.refreshPermissions()
-            KeyActionService.sendDirect(action, trusted: model.accessibilityTrusted)
-            return
-        }
-        guard !slot.trimmedText.isEmpty else { return }
-        if isShown { hide() }
-        model.activePreset = preset
-        let target = currentTargetApp()
-        previousApp = target
-        panelBundleID = target?.bundleIdentifier
-        model.recordRecentUse(presetID: presetID, path: path)
-        let visible = screenForMouse()?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
-        let center = NSPoint(x: visible.midX, y: visible.midY)
-        insertText(slot.text, postAction: slot.postInsert, promptCenter: center)
-    }
-
     private func insertText(
         _ template: String,
         postAction: PostInsertAction = .none,
