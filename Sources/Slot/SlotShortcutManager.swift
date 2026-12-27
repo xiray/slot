@@ -17,7 +17,14 @@ final class SlotShortcutManager {
     }
 
     func installIfNeeded() {
-        guard eventTap == nil, AXIsProcessTrusted() else { return }
+        guard AXIsProcessTrusted() else { return }
+        if let eventTap {
+            // Recover if macOS disabled the tap after sleep/wake or a timeout.
+            if !CGEvent.tapIsEnabled(tap: eventTap) {
+                CGEvent.tapEnable(tap: eventTap, enable: true)
+            }
+            return
+        }
 
         let mask: CGEventMask = CGEventMask(1) << CGEventMask(CGEventType.keyDown.rawValue)
         let callback: CGEventTapCallBack = { proxy, type, event, refcon in

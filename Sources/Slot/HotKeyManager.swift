@@ -40,6 +40,22 @@ final class HotKeyManager {
         if eventTap == nil && AXIsProcessTrusted() {
             installEventTap()
         }
+        // macOS can disable an event tap after sleep/wake or a timeout without
+        // delivering the disable callback reliably. The 1-second timer in
+        // AppDelegate calls this method, so re-enable a stuck tap here.
+        if let eventTap, !CGEvent.tapIsEnabled(tap: eventTap) {
+            CGEvent.tapEnable(tap: eventTap, enable: true)
+            modifierComboActive = false
+        }
+        // If the key-up of a modifier-only shortcut was missed (for example
+        // while the display was asleep), clear the latched state once the
+        // modifiers are no longer held.
+        if let shortcut = activeShortcut(in: model), shortcut.keyCode == nil {
+            let currentFlags = Shortcut.cgFlags(from: NSEvent.modifierFlags)
+            if currentFlags.rawValue != shortcut.modifiers {
+                modifierComboActive = false
+            }
+        }
         if eventTap != nil {
             if fallbackMonitor != nil {
                 removeFallbackMonitor()

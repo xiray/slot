@@ -8,7 +8,7 @@
 
 Slot is a small macOS menu bar utility: press a global shortcut to open a floating panel, pick a slot with the mouse or keyboard, and the saved text is inserted into the app you were using. It supports per-app presets, a searchable icon library, custom captions on icons, and folders (nested up to two levels) that expand on hover or when reached with the arrow keys.
 
-> Current version: **v1.7.4**. See [GitHub Releases](https://github.com/xiray/slot/releases) for downloads and full release notes.
+> Current version: **v1.7.5**. See [GitHub Releases](https://github.com/xiray/slot/releases) for downloads and full release notes.
 
 ![Slot demo: app-specific presets, a folder template, and dynamic placeholders resolved at insert time](usage.gif)
 
@@ -16,6 +16,7 @@ Slot is a small macOS menu bar utility: press a global shortcut to open a floati
 
 ## Contents
 
+- [What's fixed in v1.7.5](#whats-fixed-in-v175)
 - [What's fixed in v1.7.4](#whats-fixed-in-v174)
 - [What's new in v1.7.3](#whats-new-in-v173)
 - [What's fixed in v1.7.2](#whats-fixed-in-v172)
@@ -38,6 +39,12 @@ Slot is a small macOS menu bar utility: press a global shortcut to open a floati
 - [Build from source](#build-from-source)
 - [Releasing](#releasing)
 - [Project structure](#project-structure)
+
+## What's fixed in v1.7.5
+
+- **Global shortcuts after sleep / wake**: macOS can silently disable event taps after display sleep, wake, or a timeout. Slot now checks every second whether its taps are still enabled and re-enables them automatically, so no app restart is needed
+- **Stuck modifier-only shortcuts**: if the key-up is missed while listening is paused (for example during lock or sleep), `⌃⇧` can stay latched as “pressed” and stop triggering. Slot now clears that state once the modifiers are actually released
+- **Slot insert shortcuts and key actions benefit too**: they share the same event-tap recovery logic
 
 ## What's fixed in v1.7.4
 
